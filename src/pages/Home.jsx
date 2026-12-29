@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Link2, Plus, ArrowRight } from 'lucide-react';
-import { useApp, greeting, plural, ago, dayName, Btn, Rack, Lockers, Bar, Empty, Pic, Tag, Modal, cx } from '../ui.jsx';
+import { useApp, greeting, plural, ago, dayName, Btn, Rack, Lockers, Bar, Empty, Pic, Tag, Modal, Num, cx } from '../ui.jsx';
 import { buildWorkbook, browserPicture } from '../export.js';
 import { photoUrl, saveFile } from '#api';
 import { FeedLink, LoadBackup } from './Admin.jsx';
@@ -31,16 +31,19 @@ export default function Home() {
   const mine = admin ? jobs : [...jobs.filter(l => l.assignee === me.id), ...jobs.filter(l => l.assignee !== me.id)];
   const problems = state.problems.filter(p => !p.done), online = state.people.filter(p => p.lastSeen > Date.now() - 5 * 60e3);
   const cats = Object.entries(items.reduce((m, x) => ({ ...m, [x.cat || 'No category']: (m[x.cat || 'No category'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]), top = cats.slice(0, 7);
+  // Each wall waits to be built until it is on screen: on a phone the shelves are further down.
+  const racks = useRef(), places = [...state.settings.walls, ...state.settings.lockers].map(p => p.code).join();
+  useEffect(() => { const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); o.unobserve(e.target); } }), { threshold: .3 }); for (const r of racks.current.children) o.observe(r); return () => o.disconnect(); }, [places]);
   const pick = code => go('shelves', { code });
-  const stat = (n, label, onClick, tone) => <button type="button" className={cx('stat', tone)} onClick={onClick}><b>{n}</b><span>{label}</span></button>;
+  const stat = (n, label, onClick, tone) => <button type="button" className={cx('stat', tone)} onClick={onClick}><b><Num n={n} /></b><span>{label}</span></button>;
   return <div className="page home">
     <header className="page-head"><div><h1>{greeting()}, {me.name}</h1><p className="dim">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div className="row">{can('items.add') && <Btn icon={Plus} onClick={() => editItem({})}>Add item</Btn>}<ExportButton /></div></header>
     {admin && (!items.length || state.photos.some(p => p.waiting)) && <section className="card"><h2>{items.length ? 'Finish loading your pictures' : 'Load your stock list'}</h2><LoadBackup /></section>}
     <section className="card room"><div className="card-head"><h2>The stockroom</h2><p className="dim">Tap a shelf to see what's on it. <span className="amber">Amber crates</span> need a label check.</p></div>
-      <div className="racks">{state.settings.walls.map(w => <Rack key={w.code} wall={w} onPick={pick} />)}<Lockers onPick={pick} /></div></section>
+      <div className="racks" ref={racks}>{state.settings.walls.map(w => <Rack key={w.code} wall={w} onPick={pick} />)}<Lockers onPick={pick} /></div></section>
     <section className="stats">{stat(items.length, `items in ${boxes} boxes`, () => go('stock'))}
-      <button type="button" className="stat wide" onClick={() => (can('items.count') ? go('count') : go('stock', { only: 'todo' }))}><b>{Math.round(100 * counted / (items.length || 1))}%</b><span>counted, {plural(items.length - counted, 'item')} to go</span><Bar value={counted / (items.length || 1)} label={`${counted} of ${items.length} counted`} /></button>
+      <button type="button" className="stat wide" onClick={() => (can('items.count') ? go('count') : go('stock', { only: 'todo' }))}><b><Num n={Math.round(100 * counted / (items.length || 1))} />%</b><span>counted, {plural(items.length - counted, 'item')} to go</span><Bar value={counted / (items.length || 1)} label={`${counted} of ${items.length} counted`} /></button>
       {stat(look.length, 'need a label check', () => go('stock', { status: 'Check label' }), look.length && 'warn')}{stat(low.length, 'running low', () => go('stock', { only: 'low' }), low.length && 'warn')}{stat(problems.length, 'open problems', () => go('problems'), problems.length && 'warn')}</section>
     <div className="cols">
       <section className="card"><div className="card-head"><h2>Next to pack</h2><Btn small kind="ghost" onClick={() => go('packing')}>All lists <ArrowRight size={15} /></Btn></div>

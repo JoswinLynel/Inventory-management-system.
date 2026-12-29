@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X, Search, Minus, Plus, Package } from 'lucide-react';
 import { allLocations, wallLocations, LOCKER_COLOR } from '../shared/places.js';
 import { photoUrl } from '#api';
@@ -29,6 +29,40 @@ export async function readPicture(file) {
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return { data: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height };
+}
+
+// Movement. Most of it is in styles.css; these are the parts CSS cannot do alone.
+const still = matchMedia('(prefers-reduced-motion: reduce)'), EASE = 'cubic-bezier(.22, 1, .36, 1)';
+// Slides the highlight from the button that had it to the one that has it now.
+export function useGlide(on) {
+  const box = useRef(), was = useRef();
+  useLayoutEffect(() => {
+    const b = box.current?.querySelector('[aria-pressed=true], [aria-current]'), a = was.current, z = was.current = b && { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth };
+    if (a && z && !still.matches && (a.x !== z.x || a.y !== z.y)) b.animate([{ transform: `translate(${a.x - z.x}px, ${a.y - z.y}px) scaleX(${a.w / z.w})` }, { transform: 'none' }], { duration: 280, easing: EASE, pseudoElement: '::before' });
+  }, [on]);
+  return box;
+}
+// A number that counts up when it appears, and on from there when it changes.
+export function Num({ n }) {
+  const [v, set] = useState(still.matches ? n : 0), at = useRef(v);
+  useEffect(() => {
+    if (still.matches) return set(n);
+    const from = at.current, t0 = performance.now(); let id;
+    const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 800)); set(at.current = Math.round(from + (n - from) * (1 - (1 - k) ** 3))); if (k < 1) id = requestAnimationFrame(step); };
+    id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
+  }, [n]);
+  return v;
+}
+// React takes a closed window away at once, so a lifeless copy of it slides out instead.
+function slideAway(d) {
+  if (still.matches || !d?.open || !d.showPopover) return;
+  const g = document.createElement('div'), r = d.getBoundingClientRect(), live = d.querySelectorAll('input, select, textarea');
+  g.className = d.className + ' leaving'; g.inert = true; g.ariaHidden = 'true'; g.popover = 'manual'; g.append(d.firstChild.cloneNode(true));
+  g.querySelectorAll('input, select, textarea').forEach((e, i) => { if (e.type !== 'file') e.value = live[i].value; }); g.querySelectorAll('dialog').forEach(e => e.remove());
+  Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.append(g); g.showPopover(); g.querySelector('.modal-body').scrollTop = d.querySelector('.modal-body').scrollTop;
+  const to = d.matches('.side') ? 'translateX(100%)' : innerWidth <= 820 ? 'translateY(100%)' : 'translateY(10px)', o = { duration: 200, easing: 'ease-in', fill: 'forwards' };
+  g.animate({ opacity: 0 }, { ...o, pseudoElement: '::backdrop' }); g.animate({ transform: to, ...(to.includes('100%') ? {} : { opacity: 0 }) }, o).finished.finally(() => g.remove());
 }
 
 // True when two words differ by one slip of the finger (two in long words).
@@ -70,7 +104,7 @@ export const Pic = ({ p, className, alt = '' }) => (p ? <img className={classNam
 export const Empty = ({ title, children }) => <div className="empty"><b>{title}</b>{children && <p>{children}</p>}</div>;
 export const Field = ({ label, hint, children }) => <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 export const Toggle = ({ label, hint, checked, onChange, disabled }) => <label className={cx('toggle', disabled && 'off')}><span>{label}{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={!!checked} disabled={disabled} onChange={e => onChange(e.target.checked)} /></label>;
-export const Tabs = ({ value, onChange, options, label }) => <div className="tabs" role="group" aria-label={label}>{options.map(([v, t, n]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{t}{n !== undefined && <i>{n}</i>}</button>)}</div>;
+export const Tabs = ({ value, onChange, options, label }) => <div ref={useGlide(value)} className="tabs" role="group" aria-label={label}>{options.map(([v, t, n]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{t}{n !== undefined && <i>{n}</i>}</button>)}</div>;
 export const SearchBox = ({ value, onChange, placeholder, ...p }) => <div className="search"><Search size={18} aria-hidden /><input type="search" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} autoComplete="off" {...p} /></div>;
 export const Bar = ({ value, color, label }) => <div className="bar" role="img" aria-label={label}><i style={{ width: `${Math.round(value * 100)}%`, background: color }} /></div>;
 export function Stepper({ value, onChange, label, step }) {
@@ -90,6 +124,7 @@ export function CountInput({ value, onSave, label, ...p }) {
 }
 export function Modal({ title, onClose, children, side, wide, foot }) {
   const ref = useRef(); useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
+  useLayoutEffect(() => () => slideAway(ref.current), []);
   return <dialog ref={ref} className={cx('modal', side && 'side', wide && 'wide')} aria-label={title} onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} onMouseDown={e => { if (e.target === ref.current) onClose(); }}>
     <div className="modal-in"><header><h2>{title}</h2><Btn icon={X} kind="ghost" aria-label="Close" onClick={onClose} /></header><div className="modal-body">{children}</div>{foot && <footer>{foot}</footer>}</div></dialog>;
 }
@@ -109,13 +144,13 @@ export function Rack({ wall, mark, onPick, size }) {
   const cell = code => {
     const xs = ix.byLoc.get(code) || [], boxes = [...new Set(xs.map(x => x.box))], look = new Set(xs.filter(x => x.status === 'Check label').map(x => x.box)), C = onPick ? 'button' : 'div';
     return <C key={code} {...(onPick ? { type: 'button', onClick: () => onPick(code), 'aria-label': `${ix.byCode.get(code)?.say}: ${plural(boxes.length, 'box', 'boxes')}` } : {})} className={cx('shelf', mark === code && 'mark')}>
-      <span className="crates">{boxes.map((b, i) => <i key={b} className={cx(look.has(b) && 'look')} style={{ '--h': 62 + ((i * 37 + code.charCodeAt(1) * 13) % 38) + '%' }} />)}</span><b>{code}</b></C>;
+      <span className="crates">{boxes.map((b, i) => <i key={b} className={cx(look.has(b) && 'look')} style={{ '--i': i, '--h': 62 + ((i * 37 + code.charCodeAt(1) * 13) % 38) + '%' }} />)}</span><b>{code}</b></C>;
   };
   return <figure className={cx('rack', size)} style={{ '--c': wall.color }}><figcaption>Wall {wall.code}</figcaption><div className="bays">{['L', 'R'].map(b => <div className="bay" key={b}>{shelves.map(s => cell(`${wall.code}${s}${b}`))}</div>)}</div>{wall.loose && cell(`${wall.code}XR`)}</figure>;
 }
 export function Lockers({ mark, onPick }) {
   const { state, ix } = useApp();
   return <figure className="rack lockers" style={{ '--c': LOCKER_COLOR }}><figcaption>Lockers</figcaption>{state.settings.lockers.map(l => { const xs = ix.byLoc.get(l.code) || [], n = [...new Set(xs.map(x => x.box))], look = new Set(xs.filter(x => x.status === 'Check label').map(x => x.box)); const C = onPick ? 'button' : 'div';
-    return <C key={l.code} {...(onPick ? { type: 'button', onClick: () => onPick(l.code), 'aria-label': `${l.code}: ${plural(n.length, 'box', 'boxes')}` } : {})} className={cx('shelf', mark === l.code && 'mark')}><span className="crates">{n.map((b, i) => <i key={b} className={cx(look.has(b) && 'look')} style={{ '--h': 60 + (i * 31) % 40 + '%' }} />)}</span><b>{l.code}</b></C>; })}</figure>;
+    return <C key={l.code} {...(onPick ? { type: 'button', onClick: () => onPick(l.code), 'aria-label': `${l.code}: ${plural(n.length, 'box', 'boxes')}` } : {})} className={cx('shelf', mark === l.code && 'mark')}><span className="crates">{n.map((b, i) => <i key={b} className={cx(look.has(b) && 'look')} style={{ '--i': i, '--h': 60 + (i * 31) % 40 + '%' }} />)}</span><b>{l.code}</b></C>; })}</figure>;
 }
 export function Where({ code }) { const { state, ix } = useApp(); const l = ix.byCode.get(code), w = state.settings.walls.find(w => w.code === l?.wall); return <div className="where">{w ? <Rack wall={w} mark={code} size="mini" /> : <Lockers mark={code} />}<p><Tag code={code} /><b>{l?.say || code}</b>{l?.edge && <small>{l.edge.replace(/[()]/g, '')} shelf</small>}</p></div>; }

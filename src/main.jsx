@@ -5,7 +5,7 @@ import '@fontsource-variable/onest';
 import './styles.css';
 import { call, preview } from '#api';
 import { can as allowed } from '../shared/permissions.js';
-import { Ctx, useIndex, useApp, Btn, Field, Modal, SearchBox, Tag, Pic, cx } from './ui.jsx';
+import { Ctx, useIndex, useApp, Btn, Field, Modal, SearchBox, Tag, Pic, cx, useGlide } from './ui.jsx';
 import Login from './pages/Login.jsx';
 import Home from './pages/Home.jsx';
 import Stock, { ItemDrawer, ItemForm } from './pages/Stock.jsx';
@@ -25,7 +25,8 @@ function App() {
   const [state, setState] = useState(null), [phase, setPhase] = useState('loading'), [status, setStatus] = useState({}), [toasts, setToasts] = useState([]);
   const tray = useRef();
   const toast = useCallback((text, bad) => { const id = Math.random(); setToasts(t => [...t.slice(-2), { id, text, bad }]); setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), bad ? 6000 : 3000); }, []);
-  useEffect(() => { const t = tray.current; if (!t?.showPopover) return; try { t.hidePopover(); } catch {} if (toasts.length) try { t.showPopover(); } catch {} }, [toasts]);
+  // Showing the tray again puts it above a window that opened since. Only for a new message, or the old ones would move too.
+  useEffect(() => { const t = tray.current; if (!t?.showPopover) return; try { t.hidePopover(); } catch {} if (toasts.length) try { t.showPopover(); } catch {} }, [toasts.at(-1)?.id]);
   const accept = useCallback(r => { if (r.state) { setState(r.state); setPhase('in'); } }, []);
   const load = useCallback(async quiet => {
     const r = await call('state'); if (r.state) return accept(r);
@@ -41,7 +42,7 @@ function App() {
     toast(r.error || 'That did not work. Please try again.', true); failed?.(r); if (r.status === 409) load(true); return null;
   }, [accept, toast, load]);
   const [look, setLook] = useState(() => { try { return localStorage.getItem('stockroom-look') || 'dark'; } catch { return 'dark'; } });
-  useEffect(() => { document.documentElement.dataset.look = look; try { localStorage.setItem('stockroom-look', look); } catch {} }, [look]);
+  useEffect(() => { document.documentElement.dataset.look = look; document.querySelector('meta[name=theme-color]').content = look === 'dark' ? '#0b0c0d' : '#f4f5f4'; try { localStorage.setItem('stockroom-look', look); } catch {} }, [look]);
 
   return <>
     {phase === 'loading' && <div className="centre"><p className="dim">Opening the stockroom...</p></div>}
@@ -60,14 +61,14 @@ function Shell({ state, act, toast, look, setLook }) {
   useEffect(() => { const f = () => setRoute(fromHash()); addEventListener('popstate', f); addEventListener('hashchange', f); return () => { removeEventListener('popstate', f); removeEventListener('hashchange', f); }; }, []);
   const pages = PAGES.filter(p => !p[4] || can(p[4]));
   const openProblems = state.problems.filter(p => !p.done).length, jobs = state.lists.filter(l => !l.template && l.status === 'open').length;
-  const badge = { problems: openProblems, packing: jobs };
+  const side = useGlide(route.page), badge = { problems: openProblems, packing: jobs };
   const app = useMemo(() => ({ state, ix, act, toast, can, admin, me, go, openItem, editItem: setForm, report: setReport, preview }), [state, ix, act, toast, can, admin, me, go]);
   if (me.mustChange) return <Ctx.Provider value={app}><div className="centre"><PasswordForm first /></div></Ctx.Provider>;
   const Page = (pages.find(p => p[0] === route.page) || pages[0])[3], item = itemId && ix.byId.get(itemId);
   const nav = ([id, label, I]) => <button type="button" key={id} aria-current={route.page === id ? 'page' : undefined} onClick={() => go(id)}><I size={19} aria-hidden /><span>{label}</span>{badge[id] > 0 && <i>{badge[id]}</i>}</button>;
   return <Ctx.Provider value={app}><div className="frame">
     <aside className={cx(menu && 'open')}><div className="brand"><Mark /><span>Stockroom<small>{state.settings.company}</small></span></div>
-      <nav aria-label="Main">{pages.map(nav)}</nav>
+      <nav aria-label="Main" ref={side}>{pages.map(nav)}</nav>
       <div className="me"><button type="button" onClick={() => setLook(look === 'dark' ? 'light' : 'dark')}>{look === 'dark' ? <Sun size={18} /> : <Moon size={18} />}<span>{look === 'dark' ? 'Light screen' : 'Dark screen'}</span></button>
         {!me.shared && <button type="button" onClick={() => setPw(true)}><KeyRound size={18} /><span>Change password</span></button>}
         <button type="button" onClick={() => act('logout')}><LogOut size={18} /><span>Log out</span></button>

@@ -57,9 +57,9 @@ test('quantity: plus, minus, typing, and nonsense is refused', async ({ browser 
   for (const qty of [-1, 1.5, 'abc', '1,5', 2e6, true, [3], '  ']) expect.soft((await c('items/count', { id: x.id, qty })).status, JSON.stringify(qty)).toBe(400);
 });
 test('running low shows everywhere and stops when restocked', async ({ browser }) => {
-  const p = await enter(browser, app, cecilia), x = await make({ qty: 3, min: 2 }), low = () => p.locator('.stat').nth(3).locator('b').innerText().then(Number), a = await low();
-  let d = await openItem(p, x); await expect(d.getByText('Running low')).toHaveCount(0); await d.getByRole('button', { name: 'One less' }).click(); await expect(d.getByText('Running low')).toBeVisible(); await close(d); await go(p, 'home'); expect(await low()).toBe(a + 1);
-  await p.locator('.stat').nth(3).click(); await expect(p.locator('table.stock').getByText(x.item)).toBeVisible(); d = await openItem(p, x); await d.locator('.stepper input').fill('9'); await d.locator('.stepper input').press('Enter'); await expect(d.getByText('Running low')).toHaveCount(0); await close(d); await go(p, 'home'); expect(await low()).toBe(a);
+  const p = await enter(browser, app, cecilia), x = await make({ qty: 3, min: 2 }), a = (await c('state')).state.items.filter(i => i.min !== null && i.qty !== null && i.qty <= i.min).length, low = n => expect(p.locator('.stat').nth(3).locator('b')).toHaveText(String(n)); await low(a);
+  let d = await openItem(p, x); await expect(d.getByText('Running low')).toHaveCount(0); await d.getByRole('button', { name: 'One less' }).click(); await expect(d.getByText('Running low')).toBeVisible(); await close(d); await go(p, 'home'); await low(a + 1);
+  await p.locator('.stat').nth(3).click(); await expect(p.locator('table.stock').getByText(x.item)).toBeVisible(); d = await openItem(p, x); await d.locator('.stepper input').fill('9'); await d.locator('.stepper input').press('Enter'); await expect(d.getByText('Running low')).toHaveCount(0); await close(d); await go(p, 'home'); await low(a);
 });
 test('move and rename take the whole box and its pictures', async ({ browser }) => {
   const p = await enter(browser, app, cecilia), a = await make({ loc: 'D1L' }), b = await make({ box: a.box, loc: 'D1L' }), other = await make(); await c('photos/add', { boxes: [a.box], data: (await drawn(p)).buffer.toString('base64') });

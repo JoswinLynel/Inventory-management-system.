@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, List, LayoutGrid, Pencil, MoveRight, Trash2, TriangleAlert, Camera, ChevronLeft, ChevronRight, Star, BadgeCheck, PackagePlus, Replace, Tag as Tag2 } from 'lucide-react';
-import { useApp, SearchBox, Btn, Tag, Status, Pic, Empty, Field, Modal, Confirm, Stepper, PickFile, LocSelect, Where, ago, plural, cx, CountInput } from '../ui.jsx';
+import { useApp, SearchBox, Btn, Tag, Status, Pic, Empty, Field, Modal, Confirm, Stepper, PickFile, LocSelect, Where, ago, plural, cx, CountInput, useGlide } from '../ui.jsx';
 import { STATUSES } from '../../shared/permissions.js';
 import { photoUrl } from '#api';
 
@@ -11,15 +11,15 @@ export default function Stock({ arg }) {
   const set = k => v => setF({ ...f, [k]: v?.target ? v.target.value : v });
   const rows = useMemo(() => ix.find(f.q).filter(x => (!f.wall || ix.byCode.get(x.loc)?.wall === f.wall) && (!f.cat || (f.cat === '-' ? !x.cat : x.cat === f.cat)) && (!f.status || x.status === f.status) && (!f.box || x.box === f.box) &&
     (f.only !== 'low' || ix.low(x)) && (f.only !== 'todo' || x.qty === null) && (f.only !== 'nopic' || !ix.pics(x).length)), [ix, f]);
-  const filtered = Object.values(f).some(Boolean);
+  const layout = useGlide(view), filtered = Object.values(f).some(Boolean);
   return <div className="page"><header className="page-head"><div><h1>Stock</h1><p className="dim">{filtered ? `${rows.length} of ${plural(ix.items.length, 'item')}` : plural(ix.items.length, 'item')}</p></div>
-    <div className="row"><div className="tabs icons" role="group" aria-label="Layout"><button type="button" aria-pressed={view === 'list'} aria-label="List" onClick={() => setView('list')}><List size={18} /></button><button type="button" aria-pressed={view === 'grid'} aria-label="Pictures" onClick={() => setView('grid')}><LayoutGrid size={18} /></button></div>
+    <div className="row"><div ref={layout} className="tabs icons" role="group" aria-label="Layout"><button type="button" aria-pressed={view === 'list'} aria-label="List" onClick={() => setView('list')}><List size={18} /></button><button type="button" aria-pressed={view === 'grid'} aria-label="Pictures" onClick={() => setView('grid')}><LayoutGrid size={18} /></button></div>
       {can('items.add') && <Btn kind="main" icon={Plus} onClick={() => editItem(f.box ? { box: f.box, loc: rows[0]?.loc } : {})}>Add item</Btn>}</div></header>
     <div className="filters"><SearchBox value={f.q} onChange={set('q')} placeholder="Name, box, shelf or note" />
-      <select aria-label="Wall" value={f.wall} onChange={set('wall')}><option value="">All walls</option>{state.settings.walls.map(w => <option key={w.code} value={w.code}>Wall {w.code}</option>)}<option value="Locker">Lockers</option></select>
+      <div className="selects"><select aria-label="Wall" value={f.wall} onChange={set('wall')}><option value="">All walls</option>{state.settings.walls.map(w => <option key={w.code} value={w.code}>Wall {w.code}</option>)}<option value="Locker">Lockers</option></select>
       <select aria-label="Category" value={f.cat} onChange={set('cat')}><option value="">All categories</option>{state.settings.categories.map(c => <option key={c}>{c}</option>)}<option value="-">No category</option></select>
       <select aria-label="Status" value={f.status} onChange={set('status')}><option value="">Any status</option>{STATUSES.map(c => <option key={c}>{c}</option>)}</select>
-      <select aria-label="More" value={f.only} onChange={set('only')}><option value="">Everything</option><option value="todo">Not counted</option><option value="low">Running low</option><option value="nopic">No picture</option></select>
+      <select aria-label="More" value={f.only} onChange={set('only')}><option value="">Everything</option><option value="todo">Not counted</option><option value="low">Running low</option><option value="nopic">No picture</option></select></div>
       {f.box && <span className="pill">Box {f.box}</span>}{filtered && <Btn small kind="ghost" onClick={() => setF(blank)}>Clear</Btn>}</div>
     {!rows.length && <Empty title="Nothing matches">Try a shorter word, or clear the filters.</Empty>}
     {rows.length > 0 && view === 'grid' && <div className="grid">{rows.map(x => <button type="button" className="tile" key={x.id} onClick={() => openItem(x.id)}><Pic p={ix.pics(x)[0]} /><span className="tile-tag"><Tag code={x.loc} /></span><b>{x.item}</b><small>{x.box}</small></button>)}</div>}
@@ -35,7 +35,7 @@ export function ItemDrawer({ item: x, onClose }) {
   const p = pics[Math.min(i, pics.length - 1)], inBox = ix.items.filter(y => y.box === x.box && y.id !== x.id), history = state.activity.filter(a => a.itemId === x.id).slice(0, 8);
   const send = pic => (pic.replace ? act('photos/replace', { id: p.id, ...pic }, 'Picture replaced') : act('photos/add', { ...pic, boxes: [x.box], itemId: x.id }, 'Picture added').then(r => r && setI(0)));
   return <Modal side title={x.item} onClose={onClose} foot={<>{can('problems.report') && <Btn icon={TriangleAlert} onClick={() => report(x)}>Report a problem</Btn>}{can('items.delete') && <Btn kind="danger ghost" icon={Trash2} onClick={() => setAsk('delete')}>Remove</Btn>}</>}>
-    <div className="gallery">{p ? <button type="button" className="shot" aria-label="Enlarge picture" onClick={() => setZoom(true)}><img src={photoUrl(p)} alt={`Box ${x.box}`} /></button> : <div className="shot none">No picture yet</div>}
+    <div className="gallery">{p ? <button type="button" className="shot" aria-label="Enlarge picture" onClick={() => setZoom(true)}><img key={photoUrl(p)} src={photoUrl(p)} alt={`Box ${x.box}`} /></button> : <div className="shot none">No picture yet</div>}
       {pics.length > 1 && <div className="flip"><Btn icon={ChevronLeft} aria-label="Previous picture" onClick={() => setI((i - 1 + pics.length) % pics.length)} /><span>{i + 1} of {pics.length}</span><Btn icon={ChevronRight} aria-label="Next picture" onClick={() => setI((i + 1) % pics.length)} /></div>}</div>
     <div className="row pic-tools">{can('photos.add') && <PickFile small icon={Camera} onPick={send}>Add picture</PickFile>}{p && can('photos.edit') && <PickFile small icon={Replace} onPick={q => send({ ...q, replace: true })}>Replace</PickFile>}
       {p && can('photos.edit') && p.id !== x.photo && <Btn small icon={Star} onClick={() => act('photos/update', { id: p.id, itemId: x.id }, 'Main picture set').then(() => setI(0))}>Make main</Btn>}{p && can('photos.edit') && <Btn small icon={Pencil} onClick={() => setAsk('caption')}>Edit details</Btn>}{p && can('photos.delete') && <Btn small kind="ghost" icon={Trash2} onClick={() => setAsk('photo')}>Remove picture</Btn>}</div>
@@ -91,7 +91,7 @@ export function ItemForm({ start, onClose }) {
     const { item, box, loc, cat, note, qty, min, status } = f, r = await act('items/save', { ...(old ? { id: start.id, v: base.v } : {}), item, box, loc, cat, note, qty: qty === '' ? null : Number(qty), min: min === '' ? null : Number(min), status }, old ? 'Saved' : 'Item added', e => setClash(old && e.status === 409));
     if (!r) return; if (pic) await act('photos/add', { ...pic, boxes: [box.trim()], itemId: r.id }); onClose(); if (!old) openItem(r.id);
   };
-  return <Modal title={old ? `Edit ${start.item}` : 'Add an item'} onClose={onClose}><form className="form" onSubmit={save}>
+  return <Modal title={old ? `Edit ${start.item}` : 'Add an item'} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="main" type="submit" form="item-form">{old ? 'Save' : 'Add item'}</Btn></>}><form id="item-form" className="form" onSubmit={save}>
     <Field label="Item"><input value={f.item} onChange={set('item')} required disabled={locked('items.edit')} autoFocus={!old} placeholder="Glue guns" /></Field>
     <Field label="Box ID" hint="As written on the box label"><input value={f.box} onChange={setBox} required disabled={locked('items.edit')} list="boxes" placeholder="A4-1-LEFT" /><datalist id="boxes">{boxes.map(b => <option key={b} value={b} />)}</datalist></Field>
     <Field label="Place"><LocSelect value={f.loc} onChange={set('loc')} required disabled={locked('items.move')} /></Field>
@@ -100,6 +100,5 @@ export function ItemForm({ start, onClose }) {
     <Field label="Low-stock level" hint="Shows as running low at this number"><input type="number" min="0" step="1" value={f.min} onChange={set('min')} disabled={locked('items.edit')} /></Field>
     {old && <Field label="Status"><select value={f.status} onChange={set('status')} disabled={locked('items.count')}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select></Field>}
     <Field label="Notes"><textarea rows="2" value={f.note} onChange={set('note')} disabled={locked('items.edit')} /></Field>
-    {!old && can('photos.add') && <div className="row full"><PickFile icon={Camera} onPick={setPic}>{pic ? 'Change picture' : 'Add a picture'}</PickFile>{pic && <img className="thumb" src={pic.data} alt="New picture" />}</div>}
-    <div className="row full end"><Btn onClick={onClose}>Cancel</Btn><Btn kind="main" type="submit">{old ? 'Save' : 'Add item'}</Btn></div></form></Modal>;
+    {!old && can('photos.add') && <div className="row full"><PickFile icon={Camera} onPick={setPic}>{pic ? 'Change picture' : 'Add a picture'}</PickFile>{pic && <img className="thumb" src={pic.data} alt="New picture" />}</div>}</form></Modal>;
 }
