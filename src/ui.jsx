@@ -52,9 +52,11 @@ export function useIndex(state) {
     const find = q => {
       const parts = q.toLowerCase().replace(/[-_/]/g, ' ').split(/\s+/).filter(Boolean); if (!parts.length) return items;
       const stem = p => (p.length > 3 ? p.replace(/(es|s)$/, '') : p);
-      const score = x => { const w = words.get(x.id).replace(/[-_/]/g, ' '), name = x.item.toLowerCase(); let n = 0;
+      const whole = parts.join(' ');
+      const score = x => { const w = words.get(x.id).replace(/[-_/]/g, ' '), name = x.item.toLowerCase(); let n = parts.length > 1 && name.includes(whole) ? 5 : 0;
         for (const p of parts) { const t = stem(p); if (w.includes(t)) { n += name.startsWith(t) ? 4 : name.includes(t) ? 3 : 1; continue; }
-          if (t.length < 4 || !w.split(/[^a-z0-9]+/).some(k => k.length > 3 && close(stem(k), t))) return 0; n += .5; } return n; };
+          const near = q => q.split(/[^a-z0-9]+/).some(k => k.length > 3 && close(stem(k), t));
+          if (t.length < 4 || !near(w)) return 0; n += near(name) ? 2 : .5; } return n; };
       return items.map(x => [score(x), x]).filter(a => a[0]).sort((a, b) => b[0] - a[0]).map(a => a[1]);
     };
     return { locs, byCode, photos, byBox, items, byId: new Map(items.map(x => [x.id, x])), byLoc, low, pics, find };

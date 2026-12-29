@@ -149,3 +149,13 @@ test('a backup loads only into an empty stockroom, admin only, and can be finish
   const done = await go('load/photo', { id: 'p1', data: 'x' }); assert.ok(!done.body.state.photos[0].waiting); assert.equal((await go('load/photo', { id: 'p1', data: 'x' })).status, 409);
   await store.close();
 });
+
+test('counting keeps a label flag; renaming a box takes its items and pictures along', async () => {
+  let s = (await admin('state')).state; const x = s.items.find(i => i.status === 'Check label' && s.photos.some(p => p.id === i.photo && p.boxes.includes(i.box)));
+  s = (await admin('items/count', { id: x.id, qty: 4 })).state; let y = s.items.find(i => i.id === x.id); assert.equal(y.status, 'Check label'); assert.equal(y.qty, 4);
+  y = (await admin('items/count', { id: x.id, status: 'Counted' })).state.items.find(i => i.id === x.id); assert.equal(y.status, 'Counted');
+  const mates = s.items.filter(i => i.box === x.box && i.loc === x.loc).length, other = s.items.find(i => i.box !== x.box).box;
+  assert.equal((await look('boxes/rename', { box: x.box, loc: x.loc, to: 'Q' })).status, 403); assert.equal((await admin('boxes/rename', { box: x.box, loc: x.loc, to: other })).status, 409);
+  s = (await admin('boxes/rename', { box: x.box, loc: x.loc, to: 'NEW-1' })).state; assert.equal(s.items.filter(i => i.box === 'NEW-1').length, mates);
+  assert.ok(s.photos.find(p => p.id === x.photo).boxes.includes('NEW-1')); assert.ok(!s.photos.some(p => p.boxes.includes(x.box)));
+});

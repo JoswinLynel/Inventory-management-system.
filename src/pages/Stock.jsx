@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, List, LayoutGrid, Pencil, MoveRight, Trash2, TriangleAlert, Camera, ChevronLeft, ChevronRight, Star, BadgeCheck, PackagePlus, Replace } from 'lucide-react';
+import { Plus, List, LayoutGrid, Pencil, MoveRight, Trash2, TriangleAlert, Camera, ChevronLeft, ChevronRight, Star, BadgeCheck, PackagePlus, Replace, Tag as Tag2 } from 'lucide-react';
 import { useApp, SearchBox, Btn, Tag, Status, Pic, Empty, Field, Modal, Confirm, Stepper, PickFile, LocSelect, Where, ago, plural, cx, CountInput } from '../ui.jsx';
 import { STATUSES } from '../../shared/permissions.js';
 import { photoUrl } from '#api';
@@ -41,22 +41,27 @@ export function ItemDrawer({ item: x, onClose }) {
       {p && can('photos.edit') && p.id !== x.photo && <Btn small icon={Star} onClick={() => act('photos/update', { id: p.id, itemId: x.id }, 'Main picture set').then(() => setI(0))}>Make main</Btn>}{p && can('photos.delete') && <Btn small kind="ghost" icon={Trash2} onClick={() => setAsk('photo')}>Remove picture</Btn>}</div>
     <Where code={x.loc} />
     <dl className="facts"><div><dt>Box</dt><dd>{x.box}</dd></div><div><dt>Quantity</dt><dd>{can('items.count') ? <Stepper label="Quantity" value={x.qty} onChange={qty => act('items/count', { id: x.id, qty })} step={d => act('items/count', { id: x.id, delta: d })} /> : x.qty ?? 'Not counted yet'}{ix.low(x) && <span className="amber"> Running low</span>}</dd></div>
-      <div><dt>Status</dt><dd><Status s={x.status} />{can('items.count') && x.status === 'Counted' && (admin || x.countedBy !== me.name) && <Btn small icon={BadgeCheck} onClick={() => act('items/count', { id: x.id, status: 'Verified' }, 'Verified')}>Verify</Btn>}</dd></div>
+      <div><dt>Status</dt><dd><Status s={x.status} />{can('items.count') && x.status === 'Counted' && (admin || x.countedBy !== me.name) && <Btn small icon={BadgeCheck} onClick={() => act('items/count', { id: x.id, status: 'Verified' }, 'Verified')}>Verify</Btn>}{can('items.count') && x.status === 'Check label' && <Btn small icon={BadgeCheck} onClick={() => act('items/count', { id: x.id, status: x.qty === null ? 'To count' : 'Counted' }, 'Label sorted')}>Label is fixed</Btn>}</dd></div>
       <div><dt>Category</dt><dd>{x.cat || 'None'}</dd></div>{x.min !== null && x.min !== undefined && <div><dt>Low-stock level</dt><dd>{x.min}</dd></div>}{x.note && <div className="full"><dt>Notes</dt><dd>{x.note}</dd></div>}</dl>
-    <div className="row">{(can('items.edit') || can('items.move') || can('items.count')) && <Btn icon={Pencil} onClick={() => editItem(x)}>Edit</Btn>}{can('items.move') && <Btn icon={MoveRight} onClick={() => setAsk('move')}>Move box</Btn>}{can('packing.manage') && <Btn icon={PackagePlus} onClick={() => setAsk('pack')}>Add to a list</Btn>}</div>
+    <div className="row">{(can('items.edit') || can('items.move') || can('items.count')) && <Btn icon={Pencil} onClick={() => editItem(x)}>Edit</Btn>}{can('items.move') && <Btn icon={MoveRight} onClick={() => setAsk('move')}>Move box</Btn>}{can('items.edit') && <Btn icon={Tag2} onClick={() => setAsk('rename')}>Rename box</Btn>}{can('packing.manage') && <Btn icon={PackagePlus} onClick={() => setAsk('pack')}>Add to a list</Btn>}</div>
     {inBox.length > 0 && <section><h3>Also in this box</h3>{inBox.map(y => <button type="button" className="line" key={y.id} onClick={() => openItem(y.id)}><span><b>{y.item}</b></span>{y.loc !== x.loc && <Tag code={y.loc} />}</button>)}</section>}
     {history.length > 0 && <section><h3>History</h3><ul className="feed">{history.map(a => <li key={a.id}><span><b>{a.who}</b> {a.verb}{a.detail ? `: ${a.detail}` : ''}</span><small>{ago(a.at)}</small></li>)}</ul></section>}
     <p className="dim small-text">Last changed by {x.updatedBy}, {ago(x.updatedAt).toLowerCase()}</p>
     {zoom && p && <Modal wide title={p.label || p.boxes?.join(', ')} onClose={() => setZoom(false)}><img className="big" src={photoUrl(p)} alt={`Box ${x.box}`} />{p.note && <p className="dim">{p.note}</p>}</Modal>}
     {ask === 'delete' && <Confirm danger title={`Remove ${x.item}?`} yes="Remove" onClose={() => setAsk(null)} onYes={() => act('items/delete', { id: x.id }, 'Moved to the bin')}>It goes to the bin, where an admin can restore it.</Confirm>}
     {ask === 'photo' && <Confirm danger title="Remove this picture?" yes="Remove picture" onClose={() => setAsk(null)} onYes={() => act('photos/delete', { id: p.id }, 'Picture removed').then(() => setI(0))}>{p.boxes.length > 1 ? `It is also the picture for ${p.boxes.filter(b => b !== x.box).join(', ')}. ` : ''}This cannot be undone.</Confirm>}
-    {ask === 'move' && <MoveBox x={x} onClose={() => setAsk(null)} />}{ask === 'pack' && <AddToList x={x} onClose={() => setAsk(null)} />}
+    {ask === 'move' && <MoveBox x={x} onClose={() => setAsk(null)} />}{ask === 'rename' && <RenameBox x={x} onClose={() => setAsk(null)} />}{ask === 'pack' && <AddToList x={x} onClose={() => setAsk(null)} />}
   </Modal>;
 }
 function MoveBox({ x, onClose }) {
   const { act, ix } = useApp(), [to, setTo] = useState(''), n = ix.items.filter(y => y.box === x.box && y.loc === x.loc).length;
   return <Modal title={`Move ${x.box}`} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="main" disabled={!to || to === x.loc} onClick={async () => { if (await act('boxes/move', { box: x.box, from: x.loc, to }, `Moved to ${to}`)) onClose(); }}>Move</Btn></>}>
     <div className="stack"><p>Everything in this box moves with it ({plural(n, 'item')}).</p><Field label="New place"><LocSelect value={to} onChange={setTo} /></Field></div></Modal>;
+}
+function RenameBox({ x, onClose }) {
+  const { act, ix } = useApp(), [to, setTo] = useState(x.box), n = ix.items.filter(y => y.box === x.box && y.loc === x.loc).length;
+  return <Modal title={`Rename ${x.box}`} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="main" disabled={!to.trim() || to.trim() === x.box} onClick={async () => { if (await act('boxes/rename', { box: x.box, loc: x.loc, to }, 'Box renamed')) onClose(); }}>Rename</Btn></>}>
+    <div className="stack"><p>Changes the name for everything in this box ({plural(n, 'item')}) and its pictures. Write the same name on the box.</p><Field label="New box ID"><input value={to} onChange={e => setTo(e.target.value)} autoFocus /></Field></div></Modal>;
 }
 function AddToList({ x, onClose }) {
   const { state, act, go } = useApp(), open = state.lists.filter(l => l.status === 'open').sort((a, b) => a.template - b.template || (a.date || '9').localeCompare(b.date || '9')), [id, setId] = useState(open[0]?.id || ''), [need, setNeed] = useState(1), l = open.find(q => q.id === id);

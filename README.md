@@ -7,7 +7,7 @@
   <img alt="Node 20 or newer" src="https://img.shields.io/badge/Node-20%2B-27d3b0?style=flat-square&labelColor=131517">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/Database-PostgreSQL-4f7cff?style=flat-square&labelColor=131517">
   <img alt="Vercel" src="https://img.shields.io/badge/Hosting-Vercel-9aa4b2?style=flat-square&labelColor=131517">
-  <img alt="16 rule tests" src="https://img.shields.io/badge/Rule_tests-16-d9a566?style=flat-square&labelColor=131517">
+  <img alt="17 rule tests" src="https://img.shields.io/badge/Rule_tests-17-d9a566?style=flat-square&labelColor=131517">
 </p>
 
 # Stockroom
@@ -285,7 +285,7 @@ test/             Checks for the rules
 
 ### Tests
 
-The 16 tests cover the rules, most of them through the real server. Among other things they check that:
+The 17 tests cover the rules, most of them through the real server. Among other things they check that:
 
 - nothing can be read without a login, and a look-only login can change nothing
 - someone allowed to add can't remove

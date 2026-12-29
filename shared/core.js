@@ -162,8 +162,9 @@ export function createCore({ store, kit }) {
       if (changed.includes('qty') || changed.includes('status')) { need(u, 'items.count'); recount(old, next, changed, u); }
       const words = { item: 'name', box: 'box ID', loc: `location (${old.loc} to ${next.loc})`, cat: 'category', note: 'notes', min: 'low-stock level',
         qty: `quantity (${old.qty ?? 'blank'} to ${next.qty ?? 'blank'})`, status: `status (${next.status})` };
-      const before = label(old);
+      const before = label(old), oldBox = old.box;
       await s.put('items', stamp(Object.assign(old, next), u));
+      if (changed.includes('box')) await picturesFollow(s, oldBox, old.box);
       await log(s, u, 'edited', before, { itemId: old.id, detail: changed.map(k => words[k]).join(', ') });
       return { id: old.id };
     },
@@ -204,6 +205,18 @@ export function createCore({ store, kit }) {
       if (!xs.length) no(404, 'That box is no longer there.');
       for (const x of xs) { x.loc = b.to; await s.put('items', stamp(x, u)); }
       await log(s, u, 'moved box', b.box, { detail: `${b.from} to ${b.to}` });
+    },
+
+    async 'boxes/rename'(s, b, u) {
+      need(u, 'items.edit');
+      const to = text(b.to, 80, 'New box ID', true), all = (await s.list('items')).filter(x => !x.deletedAt);
+      const xs = all.filter(x => x.box === b.box && x.loc === b.loc);
+      if (!xs.length) no(404, 'That box is no longer there.');
+      if (to === b.box) return;
+      if (all.some(x => x.box === to)) no(409, `There is already a box called ${to}. Box IDs should be different.`);
+      for (const x of xs) { x.box = to; await s.put('items', stamp(x, u)); }
+      await picturesFollow(s, b.box, to);
+      await log(s, u, 'renamed box', b.box, { detail: `now ${to}` });
     },
 
     // ----- pictures -----
@@ -431,8 +444,20 @@ export function createCore({ store, kit }) {
     },
     async 'export/log'(s, b, u) { need(u, 'export'); await log(s, u, 'exported', 'the stock sheet'); },
   };
+  // A renamed box keeps its pictures. The old name stays on them only while another item still uses it.
+  async function picturesFollow(s, from, to) {
+    const items = (await s.list('items')).filter(x => !x.deletedAt), still = items.some(x => x.box === from), used = new Set(items.filter(x => x.box === to).map(x => x.photo));
+    for (const p of await s.list('photos')) {
+      if (p.kind !== 'box' || !p.boxes.includes(from) || p.boxes.includes(to) && still) continue;
+      if (still && !used.has(p.id)) continue;
+      p.boxes = [...new Set(still ? [...p.boxes, to] : p.boxes.map(q => (q === from ? to : q)))]; p.label = null; await s.put('photos', p);
+    }
+  }
   function recount(old, next, changed, u) {
-    if (changed.includes('qty') && !changed.includes('status') && next.qty !== null && next.qty !== old.qty) next.status = 'Counted';
+    // Counting never clears a label flag: the label still needs looking at.
+    if (changed.includes('qty') && !changed.includes('status') && next.qty !== null && next.qty !== old.qty) {
+      if (old.status === 'Check label') next.countedBy = old.countedBy = u.name; else next.status = 'Counted';
+    }
     if (next.status === 'Verified') {
       if (next.qty === null) no(400, 'Count it first, then verify.');
       if (old.countedBy === u.name && u.role !== 'admin') no(400, 'A second person needs to verify your count.');
