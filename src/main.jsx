@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LayoutDashboard, Boxes, Map as MapIcon, PackageCheck, ClipboardList, TriangleAlert, Users, History, Settings as Cog, LogOut, KeyRound, Sun, Moon, Menu, QrCode, Lock } from 'lucide-react';
 import '@fontsource-variable/onest';
@@ -59,10 +59,14 @@ function Shell({ state, act, toast, look, setLook }) {
   const can = useCallback(k => (k === 'admin' ? admin : allowed(me, k)), [me, admin]);
   const go = useCallback((page, arg = null) => { setRoute({ page, arg }); setMenu(false); openItem(null); try { if (location.hash.slice(1) !== page) history.pushState(null, '', '#' + page); } catch {} document.querySelector('main')?.scrollTo(0, 0); }, []);
   useEffect(() => { const f = () => setRoute(fromHash()); addEventListener('popstate', f); addEventListener('hashchange', f); return () => { removeEventListener('popstate', f); removeEventListener('hashchange', f); }; }, []);
+  // Coming back to the tab or the app plays the opening again. Not over an open window, where someone is working.
+  const [back, setBack] = useState(0), main = useRef();
+  useEffect(() => { const f = () => !document.hidden && !document.querySelector('dialog[open]') && setBack(b => b + 1); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useLayoutEffect(() => { const m = main.current; if (!back || !m) return; m.classList.add('again'); m.getBoundingClientRect(); m.classList.remove('again'); }, [back]);
   const pages = PAGES.filter(p => !p[4] || can(p[4]));
   const openProblems = state.problems.filter(p => !p.done).length, jobs = state.lists.filter(l => !l.template && l.status === 'open').length;
   const side = useGlide(route.page), badge = { problems: openProblems, packing: jobs };
-  const app = useMemo(() => ({ state, ix, act, toast, can, admin, me, go, openItem, editItem: setForm, report: setReport, preview }), [state, ix, act, toast, can, admin, me, go]);
+  const app = useMemo(() => ({ state, ix, act, toast, can, admin, me, go, openItem, editItem: setForm, report: setReport, preview, back }), [state, ix, act, toast, can, admin, me, go, back]);
   if (me.mustChange) return <Ctx.Provider value={app}><div className="centre"><PasswordForm first /></div></Ctx.Provider>;
   const Page = (pages.find(p => p[0] === route.page) || pages[0])[3], item = itemId && ix.byId.get(itemId);
   const nav = ([id, label, I]) => <button type="button" key={id} aria-current={route.page === id ? 'page' : undefined} onClick={() => go(id)}><I size={19} aria-hidden /><span>{label}</span>{badge[id] > 0 && <i>{badge[id]}</i>}</button>;
@@ -74,7 +78,7 @@ function Shell({ state, act, toast, look, setLook }) {
         <button type="button" onClick={() => act('logout')}><LogOut size={18} /><span>Log out</span></button>
         <p><b>{me.name}</b><small>{admin ? 'Admin' : me.shared ? 'Shared team login' : 'Team'}</small></p></div></aside>
     {menu && <button type="button" className="scrim" aria-label="Close menu" onClick={() => setMenu(false)} />}
-    <div className="work"><TopSearch /><main tabIndex={-1}><Page key={route.page} arg={route.arg} /></main></div>
+    <div className="work"><TopSearch /><main ref={main} tabIndex={-1}><Page key={route.page} arg={route.arg} /></main></div>
     <nav className="dock" aria-label="Quick">{pages.slice(0, 4).map(nav)}<button type="button" onClick={() => setMenu(true)}><Menu size={19} /><span>More</span></button></nav>
     {item && <ItemDrawer key={item.id} item={item} onClose={() => openItem(null)} />}
     {form && <ItemForm start={form} onClose={() => setForm(null)} />}

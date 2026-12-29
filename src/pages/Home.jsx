@@ -25,7 +25,7 @@ export function ExportButton() {
 }
 
 export default function Home() {
-  const { state, ix, me, admin, can, go, openItem, editItem } = useApp(), items = ix.items;
+  const { state, ix, me, admin, can, go, openItem, editItem, back } = useApp(), items = ix.items;
   const counted = items.filter(x => x.qty !== null).length, look = items.filter(x => x.status === 'Check label'), low = items.filter(ix.low), boxes = new Set(items.map(x => x.loc + x.box)).size;
   const jobs = state.lists.filter(l => !l.template && l.status === 'open').sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   const mine = admin ? jobs : [...jobs.filter(l => l.assignee === me.id), ...jobs.filter(l => l.assignee !== me.id)];
@@ -33,7 +33,7 @@ export default function Home() {
   const cats = Object.entries(items.reduce((m, x) => ({ ...m, [x.cat || 'No category']: (m[x.cat || 'No category'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]), top = cats.slice(0, 7);
   // Each wall waits to be built until it is on screen: on a phone the shelves are further down.
   const racks = useRef(), places = [...state.settings.walls, ...state.settings.lockers].map(p => p.code).join();
-  useEffect(() => { const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); o.unobserve(e.target); } }), { threshold: .3 }); for (const r of racks.current.children) o.observe(r); return () => o.disconnect(); }, [places]);
+  useEffect(() => { const o = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); o.unobserve(e.target); } }), { threshold: .3 }); for (const r of racks.current.children) { r.classList.remove('seen'); o.observe(r); } return () => o.disconnect(); }, [places, back]);
   const pick = code => go('shelves', { code });
   const stat = (n, label, onClick, tone) => <button type="button" className={cx('stat', tone)} onClick={onClick}><b><Num n={n} /></b><span>{label}</span></button>;
   return <div className="page home">

@@ -42,15 +42,16 @@ export function useGlide(on) {
   }, [on]);
   return box;
 }
-// A number that counts up when it appears, and on from there when it changes.
+// A number that counts up when it appears or someone comes back to it, and on from there when it changes.
 export function Num({ n }) {
-  const [v, set] = useState(still.matches ? n : 0), at = useRef(v);
+  const { back } = useApp(), [v, set] = useState(still.matches ? n : 0), at = useRef(v), was = useRef(back);
   useEffect(() => {
     if (still.matches) return set(n);
+    if (was.current !== back) { was.current = back; at.current = 0; }
     const from = at.current, t0 = performance.now(); let id;
     const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 800)); set(at.current = Math.round(from + (n - from) * (1 - (1 - k) ** 3))); if (k < 1) id = requestAnimationFrame(step); };
     id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
-  }, [n]);
+  }, [n, back]);
   return v;
 }
 // React takes a closed window away at once, so a lifeless copy of it slides out instead.

@@ -146,7 +146,7 @@ button, a, label, select { -webkit-tap-highlight-color: transparent; touch-actio
   .large .crates i { animation: drop .3s var(--ease) calc(min(var(--i), 8) * 20ms) backwards; }
   .bar i { transform-origin: 0 0; animation: fill .7s var(--ease) .15s backwards; }
 
-  .modal { animation: rise .25s var(--ease); } .modal.side { animation: from-right .35s var(--ease); } .modal::backdrop, .scrim, .shot img, .big { animation: fade .25s ease-out; } .leaving, .leaving *, .leaving::backdrop { animation: none !important; }
+  .modal { animation: rise .25s var(--ease); } .modal.side { animation: from-right .35s var(--ease); } .modal::backdrop, .scrim, .shot img, .big { animation: fade .25s ease-out; } .leaving, .leaving *, .leaving::backdrop, .again * { animation: none !important; }
   .toasts p, .hits { animation: rise .2s var(--ease); }
   aside { transition: translate .3s var(--ease), visibility .3s; }
   .btn, .stat, .tile, .job, .shelf, .dock button, .tabs button, aside button, .line, .choice, .picks button, .chips button, .presets button, .sides button, .stepper button, .pack [role=checkbox] { transition: background-color .15s, border-color .15s, color .15s, scale .15s var(--ease), translate .2s var(--ease); }
