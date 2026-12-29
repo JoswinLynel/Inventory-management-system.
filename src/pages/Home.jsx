@@ -3,7 +3,7 @@ import { Download, Link2, Plus, ArrowRight } from 'lucide-react';
 import { useApp, greeting, plural, ago, dayName, Btn, Rack, Lockers, Bar, Empty, Pic, Tag, Modal, cx } from '../ui.jsx';
 import { buildWorkbook, browserPicture } from '../export.js';
 import { photoUrl, saveFile } from '#api';
-import { FeedLink } from './Admin.jsx';
+import { FeedLink, LoadBackup } from './Admin.jsx';
 
 export function ExportButton() {
   const { state, act, can, admin, toast } = useApp(), [busy, setBusy] = useState(null), [open, setOpen] = useState(false);
@@ -36,6 +36,7 @@ export default function Home() {
   return <div className="page home">
     <header className="page-head"><div><h1>{greeting()}, {me.name}</h1><p className="dim">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div className="row">{can('items.add') && <Btn icon={Plus} onClick={() => editItem({})}>Add item</Btn>}<ExportButton /></div></header>
+    {admin && (!items.length || state.photos.some(p => p.waiting)) && <section className="card"><h2>{items.length ? 'Finish loading your pictures' : 'Load your stock list'}</h2><LoadBackup /></section>}
     <section className="card room"><div className="card-head"><h2>The stockroom</h2><p className="dim">Tap a shelf to see what's on it. <span className="amber">Amber crates</span> need a label check.</p></div>
       <div className="racks">{state.settings.walls.map(w => <Rack key={w.code} wall={w} onPick={pick} />)}<Lockers onPick={pick} /></div></section>
     <section className="stats">{stat(items.length, `items in ${boxes} boxes`, () => go('stock'))}

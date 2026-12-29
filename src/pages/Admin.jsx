@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Plus, UserPlus, LogOut, Copy, RefreshCw, Trash2, RotateCcw, Users as Group, Pencil } from 'lucide-react';
+import { Plus, UserPlus, LogOut, Copy, RefreshCw, Trash2, RotateCcw, Users as Group, Pencil, Upload, Download } from 'lucide-react';
 import { useApp, Btn, Tabs, Empty, Field, Modal, Confirm, Toggle, Tag, ago, plural, cx } from '../ui.jsx';
+import { photoUrl, saveFile } from '#api';
 import { PERMISSIONS, PRESETS, ALL_PERMS } from '../../shared/permissions.js';
 
 const isOn = p => p.lastSeen > Date.now() - 5 * 60e3;
@@ -51,6 +52,37 @@ export function FeedLink() {
   return <>{f ? <><small>Paste this into cell A1 of a Google Sheet. The list there refreshes by itself, about once an hour. Anyone with this link can read the stock list, so share it with care.</small><pre>{f}</pre><span className="row"><Btn small icon={Copy} onClick={() => navigator.clipboard.writeText(f).then(() => toast('Copied'))}>Copy</Btn><Btn small kind="ghost" onClick={() => act('settings/feed', { on: true }, 'New link made. The old one no longer works')}>New link</Btn><Btn small kind="danger ghost" onClick={() => act('settings/feed', { on: false }, 'Link switched off')}>Switch off</Btn></span></>
     : <><small>Makes a private link that a Google Sheet can read, so the sheet follows the app.</small><span className="row"><Btn small onClick={() => act('settings/feed', { on: true }, 'Link ready')}>Switch on</Btn></span></>}</>;
 }
+// A backup is one file with every item and every picture in full quality.
+export function LoadBackup() {
+  const { state, act, toast } = useApp(), [n, setN] = useState(null), waiting = state.photos.filter(p => p.waiting);
+  const load = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let b; try { b = JSON.parse(await f.text()); if (b.kind !== 'stockroom-backup') throw 0; } catch { return toast('That file is not a stockroom backup.', true); }
+    setN(0);
+    const { pictures = {}, ...details } = b;
+    let left = waiting.map(p => p.id);
+    if (!state.items.length && !left.length) { const r = await act('load/begin', details); if (!r) return setN(null); left = r.state.photos.filter(p => p.waiting).map(p => p.id); }
+    let done = 0, missed = 0;
+    for (const id of left) { if (!pictures[id] || !(await act('load/photo', { id, data: pictures[id] }))) { if (++missed > 3) break; } setN(++done / left.length); }
+    setN(null); toast(missed ? 'Some pictures did not load. Choose the same file again to finish.' : 'Everything is loaded', missed > 0);
+  };
+  if (state.items.length && !waiting.length) return null;
+  return <div className="stack"><p className="dim">{waiting.length ? `${plural(waiting.length, 'picture')} still to load. Choose the same backup file to finish.` : 'Choose your backup file. It brings in every item, place and picture.'}</p>
+    <label className={cx('btn main', n !== null && 'busy')}><Upload size={18} />{n !== null ? `Loading ${Math.round(n * 100)}%. Keep this open` : 'Choose backup file'}<input type="file" accept=".json,application/json" className="sr" disabled={n !== null} onChange={load} /></label></div>;
+}
+function SaveBackup() {
+  const { state, toast } = useApp(), [n, setN] = useState(null);
+  const save = async () => {
+    setN(0); const pictures = {}; let i = 0;
+    try {
+      for (const p of state.photos) { const r = await fetch(photoUrl(p)); if (!r.ok) throw 0; const b = await r.blob(); pictures[p.id] = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); }); setN(++i / state.photos.length); }
+      const { walls, lockers, categories } = state.settings;
+      await saveFile(`Stockroom backup ${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({ kind: 'stockroom-backup', made: Date.now(), settings: { walls, lockers, categories }, items: state.items, photos: state.photos, pictures }), 'application/json');
+    } catch { toast('The backup could not be made. Please try again.', true); }
+    setN(null);
+  };
+  return <div className="stack"><p className="dim">Saves every item, place and picture in one file. It can be loaded into an empty stockroom. Logins and packing lists are not included.</p><span><Btn icon={Download} disabled={n !== null} onClick={save}>{n === null ? 'Download backup' : `Saving ${Math.round(n * 100)}%`}</Btn></span></div>;
+}
 export function Settings() {
   const { state, act } = useApp(), st = state.settings, [cat, setCat] = useState(''), [edit, setEdit] = useState(null), [ask, setAsk] = useState(null);
   const saveWalls = walls => act('settings/save', { walls }, 'Walls saved'), saveCats = (categories, rename) => act('settings/save', { categories, rename }, 'Categories saved');
@@ -60,6 +92,7 @@ export function Settings() {
       {st.lockers.map((l, i) => <button type="button" className="line" key={l.code} onClick={() => setEdit({ kind: 'locker', i, v: l })}><span className="swatch" /><span><b>{l.code}</b><small>{l.about}</small></span><Pencil size={16} /></button>)}</section>
     <section className="card"><h2>Categories</h2><div className="chips">{st.categories.map((c, i) => <button type="button" key={c} onClick={() => setEdit({ kind: 'cat', i, v: { name: c } })}>{c}</button>)}</div><form className="row" onSubmit={e => { e.preventDefault(); if (cat.trim()) saveCats([...st.categories, cat.trim()]).then(r => r && setCat('')); }}><input aria-label="New category" value={cat} onChange={e => setCat(e.target.value)} placeholder="New category" /><Btn type="submit" icon={Plus}>Add</Btn></form></section>
     <section className="card"><h2>Google Sheets link</h2><FeedLink /></section>
+    <section className="card"><h2>Backup</h2>{state.items.length > 0 && <SaveBackup />}<LoadBackup /></section>
     <section className="card"><h2>Bin</h2>{state.bin.map(x => <div className="line" key={x.id}><span><b>{x.item}</b><small>{x.box} · removed by {x.deletedBy}, {ago(x.deletedAt).toLowerCase()}</small></span><Tag code={x.loc} /><Btn small icon={RotateCcw} onClick={() => act('items/restore', { id: x.id }, 'Restored')}>Restore</Btn><Btn small kind="danger ghost" icon={Trash2} aria-label={`Delete ${x.item} for good`} onClick={() => setAsk(x)} /></div>)}{!state.bin.length && <p className="dim">The bin is empty. Removed items wait here until an admin restores them or deletes them for good.</p>}</section></div>
     {ask && <Confirm danger title={`Delete ${ask.item} for good?`} yes="Delete for good" onClose={() => setAsk(null)} onYes={() => act('items/purge', { id: ask.id }, 'Deleted')}>This cannot be undone.</Confirm>}
     {edit && <PlaceForm edit={edit} onClose={() => setEdit(null)} save={async (v, remove) => { const put = list => (remove ? list.filter((_, j) => j !== edit.i) : edit.i < 0 ? [...list, v] : list.map((x, j) => (j === edit.i ? v : x)));

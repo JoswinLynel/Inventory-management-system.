@@ -1,4 +1,7 @@
 node_modules
+# the stock list and photos stay out of the public repository
+seed
+*backup*.json
 dist
 preview
 data

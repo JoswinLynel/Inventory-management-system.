@@ -133,3 +133,19 @@ test('must-change logins can do nothing else first', async () => {
   assert.equal((await sam('items/save', { item: 'x', box: 'b', loc: 'A1L' })).status, 200);
   assert.equal((await sam('logout')).status, 200); assert.equal((await sam('state')).status, 401);
 });
+
+test('a backup loads only into an empty stockroom, admin only, and can be finished later', async () => {
+  const { createCore } = await import('../shared/core.js'); const { openStore } = await import('../server/db.js');
+  assert.equal((await admin('load/begin', { items: [], photos: [] })).status, 409);
+  const store = await openStore({ dir: mkdtempSync(path.join(os.tmpdir(), 'empty-')) }); let n = 0;
+  const kit = { hash: async p => p, verify: async (a, b) => a === b, digest: async t => t, token: () => 't' + ++n, id: () => 'x' + ++n, now: () => 1e12 + ++n, setupCode: '', image: d => { if (!d) throw new Error('no'); return { mime: 'image/png', bytes: Buffer.from(d) }; } };
+  const core = createCore({ store, kit }), { token } = await core.call('setup', { name: 'C', username: 'cc', password: 'abcdefgh' });
+  const go = (p, b) => core.call(p, b, { token });
+  const items = [{ item: 'Glue', box: 'E1-LEFT', loc: 'E1L', cat: 'Other', qty: 3, status: 'Counted', photo: 'p1' }], photos = [{ id: 'p1', kind: 'box', n: 1, boxes: ['E1-LEFT'] }];
+  assert.equal((await go('load/begin', { items, photos })).status, 400, 'unknown place'); assert.equal((await go('state')).body.state.photos.length, 0, 'nothing half loaded');
+  const settings = { walls: [{ code: 'E', from: 1, to: 3, color: '#112233' }], lockers: [], categories: ['Other'] };
+  const r = await go('load/begin', { items, photos, settings }); assert.equal(r.status, 200); assert.equal(r.body.state.items[0].photo, 'p1'); assert.ok(r.body.state.photos[0].waiting);
+  assert.equal((await go('load/begin', { items, photos, settings })).status, 409);
+  const done = await go('load/photo', { id: 'p1', data: 'x' }); assert.ok(!done.body.state.photos[0].waiting); assert.equal((await go('load/photo', { id: 'p1', data: 'x' })).status, 409);
+  await store.close();
+});

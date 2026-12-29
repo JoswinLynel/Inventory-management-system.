@@ -400,6 +400,35 @@ export function createCore({ store, kit }) {
       st.feed = b.on ? kit.token() : null; await s.put('settings', st);
       await log(s, u, b.on ? 'switched on' : 'switched off', 'the Google Sheets link', { kind: 'people' });
     },
+    // ----- loading a backup into an empty stockroom: details first, then the pictures one at a time -----
+    async 'load/begin'(s, b, u, ctx) {
+      admin(u);
+      if ((await s.list('items')).length || (await s.list('photos')).length) no(409, 'The stockroom already has stock in it. A backup only loads into an empty one.');
+      if (!Array.isArray(b.items) || !Array.isArray(b.photos) || b.items.length > 5000 || b.photos.length > 2000) no(400, 'That file is not a stockroom backup.');
+      if (b.settings) await acts['settings/save'](s, { walls: b.settings.walls, lockers: b.settings.lockers, categories: b.settings.categories }, u, ctx);
+      const st = await settingsOf(s), codes = codesOf(st), now = kit.now(), ids = new Set();
+      for (const p of b.photos) {
+        const id = String(p.id); if (!/^[\w-]{1,40}$/.test(id) || ids.has(id)) no(400, 'That file is not a stockroom backup.');
+        ids.add(id);
+        const kind = ['wall', 'shelf'].includes(p.kind) ? p.kind : 'box';
+        await s.put('photos', { id, kind, n: count(p.n, 'Picture number') ?? 0, ...(kind === 'box' ? {} : { ref: text(p.ref, 40, 'Place', true) }), boxes: (p.boxes || []).slice(0, 30).map(x => text(x, 80, 'Box ID', true)),
+          label: text(p.label, 400, 'Label') || null, caption: text(p.caption, 300, 'Caption'), note: text(p.note, 300, 'Notes'), w: count(p.w) || 0, h: count(p.h) || 0, mime: 'image/jpeg', v: 1, at: now, by: u.name, waiting: true });
+      }
+      let i = 0;
+      for (const x of b.items) {
+        if (!codes.has(x.loc)) no(400, `The backup uses a place that does not exist: ${text(x.loc, 40, 'Location')}.`);
+        await s.put('items', { id: kit.id(), item: text(x.item, 160, 'Item name', true), box: text(x.box, 80, 'Box ID', true), loc: x.loc, cat: st.categories.includes(x.cat) ? x.cat : '', note: text(x.note, 1000, 'Notes'),
+          qty: count(x.qty), min: count(x.min), status: STATUSES.includes(x.status) ? x.status : 'To count', photo: ids.has(x.photo) ? x.photo : null, v: 1, createdAt: now + ++i, createdBy: u.name, updatedAt: now, updatedBy: u.name });
+      }
+      if (!(await s.list('lists')).length) await starterTemplate(s, kit, u.name);
+      await log(s, u, 'loaded', `a backup with ${b.items.length} items`);
+    },
+    async 'load/photo'(s, b, u) {
+      admin(u);
+      const p = await s.get('photos', b.id); if (!p?.waiting) no(409, 'That picture is already loaded.');
+      const { mime, bytes } = kit.image(b.data);
+      delete p.waiting; p.mime = mime; await s.putBlob(p.id, mime, bytes); await s.put('photos', p);
+    },
     async 'export/log'(s, b, u) { need(u, 'export'); await log(s, u, 'exported', 'the stock sheet'); },
   };
   function recount(old, next, changed, u) {
@@ -476,8 +505,10 @@ export async function seed(store, data, blobs, kit) {
     let i = 0;
     for (const x of data.items) await s.put('items', { id: `i${String(++i).padStart(3, '0')}`, min: null, v: 1, createdAt: now + i, createdBy: 'Workbook', updatedAt: now, updatedBy: 'Workbook', ...x });
     for (const p of data.photos) { await s.put('photos', { v: 1, at: now, by: 'Workbook', ...p }); if (blobs) await s.putBlob(p.id, p.mime, await blobs(p.id)); }
-    const cloths = (await s.list('items')).filter(x => x.cat === 'Birthday party').map(x => ({ id: kit.id(), itemId: x.id, name: x.item, need: 1, packed: false }));
-    await s.put('lists', { id: 'birthday', title: 'Birthday party', template: true, status: 'open', date: '', note: 'Starter template. Add everything a party box needs.',
-      assignee: null, createdAt: now, createdBy: 'Workbook', lines: cloths });
+    await starterTemplate(s, kit, 'Workbook');
   });
+}
+async function starterTemplate(s, kit, by) {
+  const lines = (await s.list('items')).filter(x => x.cat === 'Birthday party').map(x => ({ id: kit.id(), itemId: x.id, name: x.item, need: 1, packed: false }));
+  await s.put('lists', { id: 'birthday', title: 'Birthday party', template: true, status: 'open', date: '', note: 'Starter template. Add everything a party box needs.', assignee: null, createdAt: kit.now(), createdBy: by, lines });
 }
