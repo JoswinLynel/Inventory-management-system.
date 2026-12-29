@@ -31,7 +31,7 @@ export async function openStore({ url, dir } = {}) {
     const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url) || /sslmode=disable/.test(url);
     const pool = new pg.Pool({ connectionString: url.replace(/([?&])sslmode=[^&]*&?/, '$1').replace(/[?&]$/, ''),
       ssl: local ? false : { rejectUnauthorized: process.env.DB_SSL_NO_VERIFY !== '1' }, max: 3, idleTimeoutMillis: 10000 });
-    await pool.query(SCHEMA);
+    await pool.query(`${LOCK};${SCHEMA}`); // two copies of the app starting at once would block each other
     return { async tx(fn, light) {
       const c = await pool.connect();
       try {
