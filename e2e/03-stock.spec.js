@@ -49,6 +49,9 @@ test('quantity: plus, minus, typing, and nonsense is refused', async ({ browser 
     if ((await now(x.id)).qty !== 25) await c('items/count', { id: x.id, qty: 25 }); await p.reload(); await openItem(p, x);
   }
   await d.getByRole('button', { name: 'Edit', exact: true }).click(); const q = top(p).getByLabel('Quantity'); await q.click(); await q.press('Control+a'); await p.keyboard.type('abc'); await expect(q).toHaveValue('25'); await q.press('Control+a'); await p.keyboard.type('31'); await expect(q).toHaveValue('31'); await p.keyboard.press('Escape');
+  await n.click(); await n.press('Control+a'); await p.keyboard.insertText('abc'); await n.press('Enter'); await p.waitForTimeout(400); expect.soft((await now(x.id)).qty, 'text put in without key presses').toBe(25); await expect.soft(n).toHaveValue('25');
+  await p.evaluate(() => { const i = Object.assign(document.createElement('textarea'), { id: 'copy', value: 'abc' }); document.querySelector('dialog[open]').append(i); i.select(); document.execCommand('copy'); i.remove(); });
+  await n.click(); await n.press('Control+a'); await n.press('Control+v'); await n.press('Enter'); await p.waitForTimeout(400); expect.soft((await now(x.id)).qty, 'letters pasted').toBe(25); await expect.soft(n).toHaveValue('25');
   await n.fill(''); await n.press('Enter'); await is(null); expect((await now(x.id)).status).toBe('To count');
   await d.getByRole('button', { name: 'Edit', exact: true }).click(); for (const bad of ['-4', '2.5']) { await top(p).getByLabel('Quantity').fill(bad); await top(p).getByRole('button', { name: 'Save' }).click(); await expect(p.locator('dialog')).toHaveCount(2); } expect((await now(x.id)).qty).toBe(null);
   for (const qty of [-1, 1.5, 'abc', '1,5', 2e6, true, [3], '  ']) expect.soft((await c('items/count', { id: x.id, qty })).status, JSON.stringify(qty)).toBe(400);

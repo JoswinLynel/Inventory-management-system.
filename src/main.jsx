@@ -100,6 +100,6 @@ function PasswordForm({ first, onDone }) {
     <Field label="New password" hint="At least 8 characters"><input type="password" autoComplete="new-password" required minLength={8} value={n} onChange={e => setN(e.target.value)} /></Field>
     <Btn kind="main" type="submit">Save password</Btn></form>;
 }
-// Chrome deletes a selected number before it drops the letter typed over it, which would wipe a count.
-addEventListener('keydown', e => { if (e.target.type === 'number' && /^[^\d.e+-]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault(); });
+// Chrome deletes a selected number before it drops the letters typed or pasted over it, which would wipe a count.
+addEventListener('beforeinput', e => { if (e.target.type === 'number' && e.data && !/^[\d.e+-]+$/i.test(e.data.trim())) e.preventDefault(); });
 createRoot(document.getElementById('root')).render(<App />);

@@ -35,6 +35,7 @@ test('wall and shelf photos can be added and replaced, and go into the sheet', a
   await pick(shelf, 'Add picture', await drawn(p, { color: '#c00' })); await colour(p, shelf.locator('.shelf-shot'), RED); await pick(shelf, 'New picture', await drawn(p, { color: '#0a0' })); await colour(p, shelf.locator('.shelf-shot'), GREEN);
   const s = await state(p); expect(s.photos.filter(q => q.kind === 'wall' && q.ref === 'D').length).toBe(1); expect(s.photos.filter(q => q.kind === 'shelf' && q.ref === 'D1L').length).toBe(1);
   const wb = await exported(p); expect(wb.getWorksheet('Wall D').getImages().length).toBe(before + 2);
+  await go(p, 'shelves'); await p.getByRole('button', { name: 'Wall D', exact: true }).click(); for (const [part, kind] of [[wall, 'wall'], [shelf, 'shelf']]) { await part.getByRole('button', { name: 'Remove picture' }).click(); await top(p).getByRole('button', { name: 'Remove picture' }).click(); await expect(p.locator('dialog')).toHaveCount(0); await expect(part.getByRole('button', { name: 'Remove picture' })).toHaveCount(0); expect((await state(p)).photos.some(q => q.kind === kind && ['D', 'D1L'].includes(q.ref))).toBe(false); }
 });
 test('large, rotated, PNG, WebP and not-a-picture files', async ({ browser }) => {
   const p = await enter(browser, app, cecilia), x = await make(), d = await openItem(p, x), img = d.locator('.shot img');
