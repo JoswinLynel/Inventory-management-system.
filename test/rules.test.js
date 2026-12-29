@@ -94,6 +94,18 @@ test('packing takes stock out and brings the rest back', async () => {
   assert.equal(r.state.items.find(i => i.id === 'i010').qty, 90, 'never more than was taken');
   assert.equal((await elliot('lists/return', { id: L.id, back: {} })).status, 409);
 });
+test('experiments: amounts per group and the experiment stay with each line, on lists and when edited', async () => {
+  const save = b => admin('lists/save', b), e = await save({ title: 'Slime', template: true, always: true, lines: [{ itemId: 'i011', need: 1, each: 1 }, { name: 'Glue', need: null }] }), get = (r, id = r.id) => r.state.lists.find(l => l.id === id);
+  assert.deepEqual([get(e).always, get(e).lines.map(l => [l.each, l.need])], [true, [[1, 1], [null, null]]]);
+  assert.equal((await save({ title: ' slime ', template: true })).status, 400, 'two experiments with one name');
+  const l = await save({ title: 'Slime', children: 14, always: true, lines: [{ itemId: 'i011', need: 5, each: 1, part: 'Slime' }, { itemId: 'i011', need: 5, each: 1, part: 'Snow' }] }), L = get(l);
+  assert.deepEqual([L.children, L.always, L.lines.map(q => [q.part, q.each, q.need])], [14, false, [['Slime', 1, 5], ['Snow', 1, 5]]]);
+  assert.deepEqual(get(await save({ ...L, note: 'x' }), L.id).lines, L.lines, 'an edit keeps them');
+  assert.equal((await save({ title: 'Bad', children: -1 })).status, 400);
+  await admin('items/count', { id: 'i011', qty: 8 }); for (const q of L.lines) await elliot('lists/tick', { id: L.id, line: q.id, packed: true });
+  const r = await elliot('lists/finish', { id: L.id }); assert.equal(r.state.items.find(i => i.id === 'i011').qty, 0); assert.deepEqual(get(r, L.id).lines.map(q => q.taken), [5, 3], 'the same item for two experiments never goes below zero');
+  await admin('items/count', { id: 'i011', qty: null });
+});
 test('bin, restore, and settings that would strand items', async () => {
   await admin('items/delete', { id: 'i020' }); let s = (await admin('state')).state;
   assert.ok(s.bin.some(i => i.id === 'i020')); await admin('items/restore', { id: 'i020' });

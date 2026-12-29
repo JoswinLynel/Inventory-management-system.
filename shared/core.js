@@ -289,21 +289,24 @@ export function createCore({ store, kit }) {
         const x = l.itemId ? items.get(l.itemId) : null;
         const o = was.get(l.id), gone = !x && !!l.itemId && o?.itemId === l.itemId;   // deleted for good since it was put on this list
         if (l.itemId && !x && !gone) no(400, `${text(l.name, 160, 'Line') || 'One of the items'} is no longer in the stock list. Take it off the list first.`);
-        return { id: o ? l.id : kit.id(), itemId: x?.id ?? (gone ? o.itemId : null), name: x ? x.item : gone ? o.name : text(l.name, 160, 'Line', true), need: count(l.need, 'Amount needed'),
+        // part: the experiment it is for. each: how many one group needs; need is then the total for the party.
+        return { id: o ? l.id : kit.id(), itemId: x?.id ?? (gone ? o.itemId : null), name: x ? x.item : gone ? o.name : text(l.name, 160, 'Line', true), need: count(l.need, 'Amount needed'), each: count(l.each, 'Amount per group'), part: text(l.part, 120, 'Experiment') || null,
           packed: o?.packed || false, by: o?.by ?? null, at: o?.at ?? null };
       });
       const date = String(b.date || ''); if (date && !/^\d{4}-\d\d-\d\d$/.test(date)) no(400, 'That date is not valid.');
       const who = b.assignee ? await s.get('users', b.assignee) : null;
       const x = { ...(old || { id: kit.id(), status: 'open', createdAt: kit.now(), createdBy: u.name }), title: text(b.title, 120, 'Name', true), date,
-        note: text(b.note, 600, 'Notes'), template: old ? old.template : !!b.template, assignee: who?.id ?? null, lines, v: (old?.v || 0) + 1, editedBy: u.name };
+        note: text(b.note, 600, 'Notes'), template: old ? old.template : !!b.template, children: count(b.children, 'Children'), assignee: who?.id ?? null, lines, v: (old?.v || 0) + 1, editedBy: u.name };
+      x.always = x.template && !!b.always;   // an experiment that goes on every new list, such as "All parties"
+      if (x.template && (await s.list('lists')).some(l => l.template && l.id !== x.id && l.title.toLowerCase() === x.title.toLowerCase())) no(400, `There is already an experiment called "${x.title}".`);
       await s.put('lists', x);
-      await log(s, u, old ? 'edited' : 'created', `${x.template ? 'template' : 'packing list'} "${x.title}"`, { listId: x.id });
+      await log(s, u, old ? 'edited' : 'created', `${x.template ? 'experiment' : 'packing list'} "${x.title}"`, { listId: x.id });
       return { id: x.id };
     },
     async 'lists/delete'(s, b, u) {
       need(u, 'packing.manage');
       const x = await s.get('lists', b.id); if (!x) no(404, 'That list is no longer here.');
-      await s.del('lists', x.id); await log(s, u, 'deleted', `${x.template ? 'template' : 'packing list'} "${x.title}"`);
+      await s.del('lists', x.id); await log(s, u, 'deleted', `${x.template ? 'experiment' : 'packing list'} "${x.title}"`);
     },
     async 'lists/tick'(s, b, u) {
       need(u, 'packing.use');

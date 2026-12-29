@@ -52,7 +52,7 @@ Browse the stock as a list or as pictures, and filter by wall, category, status,
 
 ### Pack for a party without walking in circles
 
-Make a list, or start one from a template. Lines are sorted in walking order, shelf by shelf. The app warns when there isn't enough in stock, and shows who ticked off each line.
+Save what each experiment needs once, under Experiments, with each amount for one group or for the whole party. Then make a list, type the number of children and choose the experiments: groups of three are worked out and the amounts multiplied. The team packs experiment by experiment; a list without experiments goes shelf by shelf. The app warns when there isn't enough in stock, and shows who ticked off each line.
 
 <img src="docs/images/packing.webp" alt="A packing list for a birthday party with three of eight lines ticked" width="100%">
 
@@ -255,7 +255,7 @@ Everything is in Postgres: records in one table, picture files in another.
 |---|---|
 | `items` | Name, box, place, quantity, low-stock level, category, status, notes, main picture |
 | `photos` | Which boxes a picture shows, its number and caption |
-| `lists` | Packing lists and templates, with who ticked what |
+| `lists` | Packing lists and experiments (`template: true`), with who ticked what |
 | `problems` | Reports, and who sorted them |
 | `users`, `sessions` | Logins, permissions, and where people are logged in |
 | `throttle` | Recent wrong passwords, to slow down guessing |

@@ -76,7 +76,7 @@ function RenameBox({ x, onClose }) {
 function AddToList({ x, onClose }) {
   const { state, act, go } = useApp(), open = state.lists.filter(l => l.status === 'open').sort((a, b) => a.template - b.template || (a.date || '9').localeCompare(b.date || '9')), [id, setId] = useState(open[0]?.id || ''), [need, setNeed] = useState(1), l = open.find(q => q.id === id);
   return <Modal title={`Add ${x.item} to a list`} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="main" disabled={!l} onClick={async () => { if (await act('lists/save', { ...l, lines: [...l.lines, { itemId: x.id, need }] }, `Added to ${l.title}`)) onClose(); }}>Add</Btn></>}>
-    {open.length ? <div className="stack"><Field label="Packing list"><select value={id} onChange={e => setId(e.target.value)}>{open.map(q => <option key={q.id} value={q.id}>{q.title}{q.template ? ' (template)' : ''}</option>)}</select></Field><Field label="How many"><input type="number" min="1" value={need} onChange={e => setNeed(e.target.value)} /></Field></div>
+    {open.length ? <div className="stack"><Field label="Packing list"><select value={id} onChange={e => setId(e.target.value)}>{open.map(q => <option key={q.id} value={q.id}>{q.title}{q.template ? ' (experiment)' : ''}</option>)}</select></Field><Field label="How many"><input type="number" min="1" value={need} onChange={e => setNeed(e.target.value)} /></Field></div>
       : <Empty title="No open lists yet"><Btn onClick={() => go('packing')}>Make one</Btn></Empty>}</Modal>;
 }
 export function ItemForm({ start, onClose }) {
