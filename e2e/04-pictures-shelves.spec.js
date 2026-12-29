@@ -3,6 +3,7 @@ import { WHO, api, direct, drawn, enter, exported, finish, go, near, openItem, r
 const { cecilia, elliot, priya } = WHO;
 let app, c; test.beforeAll(async () => { app = await startApp(); c = await direct(app.url).login(cecilia); }); test.afterAll(async () => { await finish(app); });
 const make = async (x = {}) => { const r = await c('items/save', { item: 'E2E ' + Math.random().toString(36).slice(2, 8), box: 'E2E-' + Math.random().toString(36).slice(2, 6), loc: 'D4L', ...x }); return r.state.items.find(i => i.id === r.id); };
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const RED = [204, 0, 0], GREEN = [0, 170, 0], BLUE = [0, 0, 204];
 const colour = async (p, img, want, what) => { await expect.poll(async () => near((await shown(p, img)).rgb, want), { message: what }).toBe(true); };
 const pick = (scope, name, file) => scope.locator('label.btn', { hasText: name }).locator('input[type=file]').setInputFiles(file);
@@ -45,9 +46,16 @@ test('large, rotated, PNG, WebP and not-a-picture files', async ({ browser }) =>
   await pick(d, 'Replace', { name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') }); await toast(p, "can't be opened here"); await colour(p, img, GREEN);
   expect((await api(p, 'photos/add', { boxes: [x.box], data: Buffer.from('<svg onload=alert(1)>').toString('base64') })).status).toBe(400);
 });
-test('known gap: no screen edits a caption or the boxes a picture shows', async ({ browser }) => {
-  const p = await enter(browser, app, cecilia), s = await state(p), q = s.photos.find(f => f.caption && f.boxes.length), x = s.items.find(i => i.box === q.boxes[0]), d = await openItem(p, x); await d.locator('.shot').click();
-  await expect(p.locator('dialog input:not([type=file]):not(.num), dialog textarea')).toHaveCount(0); expect((await api(p, 'photos/update', { id: q.id, caption: 'E2E caption' })).status).toBe(200);
+test('picture details: caption and boxes can be edited and show everywhere', async ({ browser }) => {
+  const [a, b] = [await make(), await make()], pic = await c('photos/add', { boxes: [a.box], data: PNG }), photo = async () => (await c('state')).state.photos.find(q => q.id === pic.id), of = async x => (await c('state')).state.items.find(i => i.id === x.id).photo;
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const p = await enter(browser, app, cecilia); await p.setViewportSize(viewport); const d = await openItem(p, a); await d.getByRole('button', { name: 'Edit details' }).click(); const f = top(p), box = f.getByLabel('Add a box');
+    await f.getByLabel('Caption').fill('Lid off ' + viewport.width); await box.fill('no such box'); await box.press('Enter'); await toast(p, 'There is no box called'); await expect(f.getByRole('button', { name: 'Save' })).toBeDisabled(); await box.fill(b.box); await box.press('Enter');
+    expect(await f.evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'fits').toBe(true); await f.screenshot({ path: `out/shots/picture-details-${viewport.width}.png` });
+    await f.getByRole('button', { name: 'Save' }).click(); await toast(p, 'Picture details saved'); expect(await photo()).toMatchObject({ caption: 'Lid off ' + viewport.width, boxes: [a.box, b.box] }); expect(await of(b)).toBe(pic.id);
+    await d.locator('.shot').click(); await expect(top(p).getByText('Lid off ' + viewport.width)).toBeVisible(); await top(p).getByRole('button', { name: 'Close' }).click();
+    await d.getByRole('button', { name: 'Edit details' }).click(); await top(p).getByRole('button', { name: b.box + ' is not in this picture' }).click(); await top(p).getByRole('button', { name: 'Save' }).click(); await expect(p.locator('dialog')).toHaveCount(1); expect((await photo()).boxes).toEqual([a.box]); expect(await of(b)).toBe(null); expect(await of(a)).toBe(pic.id);
+  }
 });
 test('every place lists exactly what is stored there, and starts a new item there', async ({ browser }) => {
   const p = await enter(browser, app, cecilia), s = await state(p); await go(p, 'shelves'); let seen = 0;

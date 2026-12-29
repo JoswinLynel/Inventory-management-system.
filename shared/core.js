@@ -256,8 +256,14 @@ export function createCore({ store, kit }) {
       const p = await s.get('photos', b.id); if (!p) no(404, 'That picture is no longer here.');
       if ('caption' in b) p.caption = text(b.caption, 300, 'Caption');
       if ('note' in b) p.note = text(b.note, 300, 'Notes');
+      const was = p.boxes;
       if (b.boxes && p.kind === 'box') { p.boxes = [...new Set(b.boxes.map(x => text(x, 80, 'Box ID', true)))].slice(0, 30); p.label = null;
-        if (!p.boxes.length) no(400, 'Say which box the picture shows.'); }
+        if (!p.boxes.length) no(400, 'Say which box the picture shows.');
+        const rest = (await s.list('photos')).filter(q => q.kind === 'box' && q.id !== p.id).sort((a, c) => a.n - c.n);
+        for (const x of await s.list('items')) {
+          const left = x.photo === p.id && was.includes(x.box) && !p.boxes.includes(x.box), joined = !x.photo && p.boxes.includes(x.box);
+          if (left || joined) { x.photo = joined ? p.id : rest.find(q => q.boxes.includes(x.box))?.id ?? null; await s.put('items', stamp(x, u)); }
+        } }
       if (b.itemId) { const x = await live(s, b.itemId); x.photo = p.id; await s.put('items', stamp(x, u)); }
       await s.put('photos', p); await log(s, u, 'edited the picture of', p.ref || p.boxes.join(', '), { photoId: p.id });
     },
@@ -393,6 +399,7 @@ export function createCore({ store, kit }) {
         if (lost) no(400, `"${lost.cat}" is still used by ${items.filter(x => x.cat === lost.cat).length} items. Move them to another category first.`);
         st.categories = cats;
       }
+      if (b.walls && !b.walls.length) no(400, 'Keep at least one wall.');
       if (b.walls) st.walls = b.walls.map(w => {
         const code = text(w.code, 1, 'Wall letter', true).toUpperCase(); if (!/^[A-Z]$/.test(code)) no(400, 'Name walls with one letter.');
         const from = count(w.from), to = count(w.to); if (from === null || to === null || from > 1 || to < from || to > 12) no(400, 'Shelves run from 0 or 1 up to 12 at most.');

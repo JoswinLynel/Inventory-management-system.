@@ -208,3 +208,4 @@ test('replacing a wall or shelf photo needs only "Replace pictures"; the first o
   assert.equal((await mate('photos/add', { boxes: ['A1-1-LEFT'], data: PNG })).status, 403);
   assert.ok(!S.photos.some(p => p.kind === 'shelf' && p.ref === 'D5R')); assert.equal((await mate('photos/add', { kind: 'shelf', ref: 'D5R', data: PNG })).status, 403);
 });
+test('the last wall cannot be removed', async () => { const r = await admin('settings/save', { walls: [] }); assert.equal(r.status, 400); assert.match(r.error, /at least one wall/); });
