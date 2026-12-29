@@ -24,12 +24,14 @@ function image(data) {
   return { mime, bytes };
 }
 
+// Hosts may add a prefix to the name, such as STORAGE_DATABASE_URL.
+const databaseUrl = env => env.DATABASE_URL || env.POSTGRES_URL || Object.entries(env).find(([k, v]) => /_(DATABASE|POSTGRES)_URL$/.test(k) && /^postgres(ql)?:/.test(v))?.[1];
 const root = process.env.APP_ROOT || process.cwd();
 const COOKIE = 'stockroom';
 let ready;
 export function boot(options = {}) {
   return (ready ??= (async () => {
-    const url = options.url ?? process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+    const url = options.url ?? databaseUrl(process.env);
     const hosted = !!process.env.VERCEL;
     if (!url && hosted) throw new Refused(503, 'No database is connected yet. Add one in Vercel under Storage, then redeploy.');
     const store = await openStore({ url, dir: options.dir ?? path.join(root, 'data') });
