@@ -47,10 +47,19 @@ function Return({ list, onClose }) {
 }
 function ListForm({ start, onClose, onSaved }) {
   const { act, state, ix } = useApp(), [f, setF] = useState({ title: '', date: '', note: '', assignee: '', lines: [], ...start }), [q, setQ] = useState('');
+  const [base, setBase] = useState(start), [clash, setClash] = useState(false), live = state.lists.find(l => l.id === start.id);
+  // Someone else saved first: take in their changes, keep what was changed here, and let the next Save through.
+  useEffect(() => {
+    if (!clash || !live || live.v === base.v) return;
+    const was = new Map(base.lines.map(l => [l.id, l])), is = new Map(live.lines.map(l => [l.id, l]));
+    setF(f => ({ ...f, ...Object.fromEntries(['title', 'date', 'note', 'assignee'].map(k => [k, (f[k] || '') === (base[k] || '') ? live[k] : f[k]])), v: live.v,
+      lines: [...f.lines.filter(l => !l.id || is.has(l.id)).map(l => (l.id && l.need === was.get(l.id)?.need ? is.get(l.id) : l)), ...live.lines.filter(l => !was.has(l.id) && !(l.itemId && f.lines.some(m => m.itemId === l.itemId)))] }));
+    setBase(live); setClash(false);
+  }, [clash, live, base]);
   const hits = q.trim() ? ix.find(q).filter(x => !f.lines.some(l => l.itemId === x.id)).slice(0, 6) : [], templates = state.lists.filter(l => l.template);
   const add = l => { setF({ ...f, lines: [...f.lines, { need: 1, ...l }] }); setQ(''); }, setLine = (i, l) => setF({ ...f, lines: f.lines.map((x, j) => (j === i ? { ...x, ...l } : x)) });
   const kind = f.template ? 'template' : 'packing list';
-  return <Modal wide title={start.id ? `Edit ${kind}` : `New ${kind}`} onClose={onClose} foot={<>{start.id && f.template && <Btn kind="danger ghost" onClick={async () => { if (await act('lists/delete', { id: start.id }, 'Template deleted')) onClose(); }}>Delete template</Btn>}<Btn onClick={onClose}>Cancel</Btn><Btn kind="main" disabled={!f.title.trim()} onClick={async () => { const r = await act('lists/save', { ...f, assignee: f.assignee || null, lines: f.lines.map(l => ({ ...l, need: l.need === '' ? null : Number(l.need) || null })) }, 'List saved'); if (r) { onClose(); onSaved?.(r.id); } }}>Save</Btn></>}>
+  return <Modal wide title={start.id ? `Edit ${kind}` : `New ${kind}`} onClose={onClose} foot={<>{start.id && f.template && <Btn kind="danger ghost" onClick={async () => { if (await act('lists/delete', { id: start.id }, 'Template deleted')) onClose(); }}>Delete template</Btn>}<Btn onClick={onClose}>Cancel</Btn><Btn kind="main" disabled={!f.title.trim()} onClick={async () => { const r = await act('lists/save', { ...f, assignee: f.assignee || null, lines: f.lines.map(l => ({ ...l, need: l.need === '' ? null : Number(l.need) || null })) }, 'List saved', e => setClash(!!start.id && e.status === 409)); if (r) { onClose(); onSaved?.(r.id); } }}>Save</Btn></>}>
     <div className="form"><Field label="Name"><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} placeholder={f.template ? 'Slime party' : "Maya's birthday party"} /></Field>
       {!f.template && <><Field label="Date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field><Field label="Who packs it"><select value={f.assignee || ''} onChange={e => setF({ ...f, assignee: e.target.value })}><option value="">Anyone</option>{state.people.filter(p => p.active !== false).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
         {!start.id && !start.lines && templates.length > 0 && <Field label="Start from"><select value="" onChange={e => { const t = templates.find(l => l.id === e.target.value); if (t) setF({ ...f, title: f.title || t.title, lines: t.lines.map(({ itemId, name, need }) => ({ itemId, name, need })) }); }}><option value="">A template...</option>{templates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>}</>}

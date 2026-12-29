@@ -34,11 +34,11 @@ function App() {
   }, [accept]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (phase !== 'in' || preview) return; const t = setInterval(() => !document.hidden && load(true), 30e3), f = () => load(true); addEventListener('focus', f); return () => { clearInterval(t); removeEventListener('focus', f); }; }, [phase, load]);
-  const act = useCallback(async (path, body, done) => {
+  const act = useCallback(async (path, body, done, failed) => {
     const r = await call(path, body); accept(r);
     if (r.status === 200) { if (done) toast(done); if (path === 'logout') { setState(null); setPhase('out'); } return r; }
     if (r.status === 401) { setState(null); setPhase('out'); toast('You were logged out. Please log in again.', true); return null; }
-    toast(r.error || 'That did not work. Please try again.', true); if (r.status === 409) load(true); return null;
+    toast(r.error || 'That did not work. Please try again.', true); failed?.(r); if (r.status === 409) load(true); return null;
   }, [accept, toast, load]);
   const [look, setLook] = useState(() => { try { return localStorage.getItem('stockroom-look') || 'dark'; } catch { return 'dark'; } });
   useEffect(() => { document.documentElement.dataset.look = look; try { localStorage.setItem('stockroom-look', look); } catch {} }, [look]);
@@ -100,4 +100,6 @@ function PasswordForm({ first, onDone }) {
     <Field label="New password" hint="At least 8 characters"><input type="password" autoComplete="new-password" required minLength={8} value={n} onChange={e => setN(e.target.value)} /></Field>
     <Btn kind="main" type="submit">Save password</Btn></form>;
 }
+// Chrome deletes a selected number before it drops the letter typed over it, which would wipe a count.
+addEventListener('keydown', e => { if (e.target.type === 'number' && /^[^\d.e+-]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault(); });
 createRoot(document.getElementById('root')).render(<App />);

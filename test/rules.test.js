@@ -6,7 +6,8 @@ import os from 'node:os'; import path from 'node:path';
 process.env.SETUP_CODE = 'open-sesame';
 const { handle, boot } = await import('../server/app.js');
 const { store } = await boot({ url: process.env.TEST_DATABASE_URL || '', dir: mkdtempSync(path.join(os.tmpdir(), 'stock-')) });
-const srv = createServer(handle).listen(0); const base = `http://127.0.0.1:${srv.address().port}/api/`;
+const srv = createServer(handle).listen(0); srv.keepAliveTimeout = 60e3; // a slow test must not drop the connection of the next one
+const base = `http://127.0.0.1:${srv.address().port}/api/`;
 test.after(async () => { srv.close(); await store.close(); });
 const client = () => { let cookie = ''; return async (p, body, headers = {}) => {
   const get = p === 'state' || p === 'status';
@@ -158,4 +159,52 @@ test('counting keeps a label flag; renaming a box takes its items and pictures a
   assert.equal((await look('boxes/rename', { box: x.box, loc: x.loc, to: 'Q' })).status, 403); assert.equal((await admin('boxes/rename', { box: x.box, loc: x.loc, to: other })).status, 409);
   s = (await admin('boxes/rename', { box: x.box, loc: x.loc, to: 'NEW-1' })).state; assert.equal(s.items.filter(i => i.box === 'NEW-1').length, mates);
   assert.ok(s.photos.find(p => p.id === x.photo).boxes.includes('NEW-1')); assert.ok(!s.photos.some(p => p.boxes.includes(x.box)));
+});
+
+test('an open list can still be edited after one of its items is deleted for good', async () => {
+  let s = (await admin('items/save', { item: 'Short lived', box: 'GONE-1', loc: 'D1L' })).state; const x = s.items.find(i => i.item === 'Short lived');
+  const r = await admin('lists/save', { title: 'Keeps going', lines: [{ itemId: x.id, name: x.item, need: 2 }] }), l = r.state.lists.find(q => q.id === r.id);
+  await admin('items/delete', { id: x.id }); await admin('items/purge', { id: x.id });
+  s = (await admin('lists/save', { ...l, title: 'Still going' })).state; const after = s.lists.find(q => q.id === r.id); assert.equal(after.title, 'Still going'); assert.equal(after.lines[0].name, 'Short lived');
+  assert.equal((await admin('lists/save', { title: 'New', lines: [{ itemId: x.id, name: x.item }] })).status, 400);
+});
+test('only real whole numbers count as a quantity', async () => {
+  const x = (await admin('state')).state.items[0];
+  for (const qty of [true, [3], '  ', 'abc', -1, 1.5]) assert.equal((await admin('items/count', { id: x.id, qty })).status, 400, JSON.stringify(qty));
+});
+test('an empty quantity means it still needs counting; a label flag stays', async () => {
+  const id = (await admin('items/save', { item: 'Clearing', box: 'CLR-1', loc: 'D1L', qty: 5 })).id, now = async () => (await admin('state')).state.items.find(x => x.id === id);
+  for (const status of ['Counted', 'Verified']) for (const how of ['items/save', 'items/count']) {
+    assert.equal((await admin('items/count', { id, qty: 5, status })).status, 200); assert.equal((await admin(how, { id, qty: null })).status, 200, status);
+    const x = await now(); assert.equal(x.qty, null); assert.equal(x.status, 'To count');
+  }
+  await admin('items/count', { id, qty: 5, status: 'Check label' }); await admin('items/count', { id, qty: null }); assert.equal((await now()).status, 'Check label');
+  assert.equal((await admin('items/count', { id, status: 'Verified' })).status, 400, 'nothing to verify');
+});
+const mate = client();
+test('a team login for the checks below', async () => {
+  assert.equal((await admin('users/save', { name: 'Mate', username: 'mate', password: 'preview-mate', perms: { 'items.add': true, 'photos.edit': true, 'items.count': true } })).status, 200);
+  assert.equal((await mate('login', { username: 'mate', password: 'preview-mate', side: 'team' })).status, 200);
+});
+test('the team cannot verify a number nobody else has seen', async () => {
+  const id = (await admin('items/save', { item: 'Fresh number', box: 'FR-1', loc: 'D1L', qty: 4 })).id;
+  assert.equal((await mate('items/count', { id, qty: 9, status: 'Verified' })).status, 400);
+  assert.equal((await mate('items/save', { id, qty: 9, status: 'Verified' })).status, 400);
+  assert.equal((await mate('items/save', { item: 'New', box: 'FR-2', loc: 'D1L', qty: 9, status: 'Verified' })).status, 400);
+  const x = (await admin('state')).state.items.find(q => q.id === id); assert.equal(x.qty, 4); assert.equal(x.countedBy, 'Cecilia');
+  assert.equal((await mate('items/count', { id, status: 'Verified' })).status, 200, "someone else's count");
+  assert.equal((await admin('items/count', { id, qty: 9, status: 'Verified' })).status, 200, 'an admin may');
+});
+test('the second save of a packing list is told about the first', async () => {
+  const r = await admin('lists/save', { title: 'Two editors', lines: [] }), l = r.state.lists.find(q => q.id === r.id);
+  assert.equal((await admin('lists/save', { ...l, lines: [{ name: 'Ice', need: 1 }] })).status, 200);
+  const late = await admin('lists/save', { ...l, title: 'Too late' }); assert.equal(late.status, 409); assert.match(late.error, /Cecilia changed this list/);
+  const kept = (await admin('state')).state.lists.find(q => q.id === r.id); assert.equal(kept.title, 'Two editors'); assert.equal(kept.lines.length, 1);
+  assert.equal((await admin('lists/save', { ...kept, title: 'Fine now' })).status, 200);
+});
+test('replacing a wall or shelf photo needs only "Replace pictures"; the first one needs "Add pictures"', async () => {
+  const S = (await admin('state')).state; assert.ok(S.photos.some(p => p.kind === 'wall' && p.ref === 'A'));
+  assert.equal((await mate('photos/add', { kind: 'wall', ref: 'A', data: PNG })).status, 200);
+  assert.equal((await mate('photos/add', { boxes: ['A1-1-LEFT'], data: PNG })).status, 403);
+  assert.ok(!S.photos.some(p => p.kind === 'shelf' && p.ref === 'D5R')); assert.equal((await mate('photos/add', { kind: 'shelf', ref: 'D5R', data: PNG })).status, 403);
 });

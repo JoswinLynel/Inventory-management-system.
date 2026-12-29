@@ -53,7 +53,7 @@ export function useIndex(state) {
       const parts = q.toLowerCase().replace(/[-_/]/g, ' ').split(/\s+/).filter(Boolean); if (!parts.length) return items;
       const stem = p => (p.length > 3 ? p.replace(/(es|s)$/, '') : p);
       const whole = parts.join(' ');
-      const score = x => { const w = words.get(x.id).replace(/[-_/]/g, ' '), name = x.item.toLowerCase(); let n = parts.length > 1 && name.includes(whole) ? 5 : 0;
+      const score = x => { const w = words.get(x.id).replace(/[-_/]/g, ' '), name = x.item.toLowerCase(); let n = name.replace(/[-_/]/g, ' ').split(/\s+/).join(' ').trim() === whole ? 1000 : parts.length > 1 && name.includes(whole) ? 5 : 0;
         for (const p of parts) { const t = stem(p); if (w.includes(t)) { n += name.startsWith(t) ? 4 : name.includes(t) ? 3 : 1; continue; }
           const near = q => q.split(/[^a-z0-9]+/).some(k => k.length > 3 && close(stem(k), t));
           if (t.length < 4 || !near(w)) return 0; n += near(name) ? 2 : .5; } return n; };
@@ -78,9 +78,15 @@ export function Stepper({ value, onChange, label, step }) {
     <CountInput value={value} onSave={onChange} label={label} /><button type="button" aria-label="One more" onClick={() => step(1)}><Plus size={16} /></button></div>;
 }
 export function CountInput({ value, onSave, label, ...p }) {
-  const [v, set] = useState(value ?? ''); useEffect(() => set(value ?? ''), [value]);
-  const save = () => { const n = v === '' ? null : Number(v); if (n !== (value ?? null)) onSave(n); };
-  return <input className="num" type="number" inputMode="numeric" min="0" step="1" value={v} placeholder="?" aria-label={label} onChange={e => set(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} {...p} />;
+  const { toast } = useApp(), [v, set] = useState(value ?? ''), typing = useRef(false), saved = useRef(); saved.current = value ?? '';
+  useEffect(() => { if (!typing.current) set(value ?? ''); }, [value]);
+  const save = async e => {
+    typing.current = false;
+    // The browser reports letters as an empty box, which must not wipe the count.
+    if (!e.currentTarget.validity.valid) { e.currentTarget.value = saved.current; set(saved.current); return toast('Type a whole number, 0 or more.', true); }
+    const n = v === '' ? null : Number(v); if (n !== (value ?? null) && (await onSave(n)) === null) set(saved.current);
+  };
+  return <input className="num" type="number" inputMode="numeric" min="0" step="1" value={v} placeholder="?" aria-label={label} onChange={e => { typing.current = true; set(e.target.value); }} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} {...p} />;
 }
 export function Modal({ title, onClose, children, side, wide, foot }) {
   const ref = useRef(); useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
@@ -109,7 +115,7 @@ export function Rack({ wall, mark, onPick, size }) {
 }
 export function Lockers({ mark, onPick }) {
   const { state, ix } = useApp();
-  return <figure className="rack lockers" style={{ '--c': LOCKER_COLOR }}><figcaption>Lockers</figcaption>{state.settings.lockers.map(l => { const n = [...new Set((ix.byLoc.get(l.code) || []).map(x => x.box))]; const C = onPick ? 'button' : 'div';
-    return <C key={l.code} {...(onPick ? { type: 'button', onClick: () => onPick(l.code), 'aria-label': `${l.code}: ${plural(n.length, 'box', 'boxes')}` } : {})} className={cx('shelf', mark === l.code && 'mark')}><span className="crates">{n.map((b, i) => <i key={b} style={{ '--h': 60 + (i * 31) % 40 + '%' }} />)}</span><b>{l.code}</b></C>; })}</figure>;
+  return <figure className="rack lockers" style={{ '--c': LOCKER_COLOR }}><figcaption>Lockers</figcaption>{state.settings.lockers.map(l => { const xs = ix.byLoc.get(l.code) || [], n = [...new Set(xs.map(x => x.box))], look = new Set(xs.filter(x => x.status === 'Check label').map(x => x.box)); const C = onPick ? 'button' : 'div';
+    return <C key={l.code} {...(onPick ? { type: 'button', onClick: () => onPick(l.code), 'aria-label': `${l.code}: ${plural(n.length, 'box', 'boxes')}` } : {})} className={cx('shelf', mark === l.code && 'mark')}><span className="crates">{n.map((b, i) => <i key={b} className={cx(look.has(b) && 'look')} style={{ '--h': 60 + (i * 31) % 40 + '%' }} />)}</span><b>{l.code}</b></C>; })}</figure>;
 }
 export function Where({ code }) { const { state, ix } = useApp(); const l = ix.byCode.get(code), w = state.settings.walls.find(w => w.code === l?.wall); return <div className="where">{w ? <Rack wall={w} mark={code} size="mini" /> : <Lockers mark={code} />}<p><Tag code={code} /><b>{l?.say || code}</b>{l?.edge && <small>{l.edge.replace(/[()]/g, '')} shelf</small>}</p></div>; }

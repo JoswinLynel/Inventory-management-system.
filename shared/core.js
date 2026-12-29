@@ -17,7 +17,7 @@ const text = (v, max, name, required) => {
 };
 const count = (v, name = 'Quantity') => {
   if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
+  const n = typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
   if (!Number.isInteger(n) || n < 0 || n > 1e6) no(400, `${name} must be a whole number, 0 or more.`);
   return n;
 };
@@ -148,8 +148,7 @@ export function createCore({ store, kit }) {
       if (!old) {
         need(u, 'items.add');
         const x = { id: kit.id(), photo: null, createdAt: kit.now(), createdBy: u.name, ...next };
-        if (x.qty !== null && x.status === 'To count') x.status = 'Counted';
-        if (x.status === 'Counted') x.countedBy = u.name;
+        recount({ qty: null, status: 'To count' }, x, ['qty', ...(x.status === 'To count' ? [] : ['status'])], u);
         const same = (await s.list('photos')).filter(p => p.kind === 'box' && p.boxes.includes(x.box)).sort((a, c) => a.n - c.n)[0];
         if (same) x.photo = same.id;
         await s.put('items', stamp(x, u)); await log(s, u, 'added', label(x), { itemId: x.id });
@@ -221,9 +220,9 @@ export function createCore({ store, kit }) {
 
     // ----- pictures -----
     async 'photos/add'(s, b, u) {
-      need(u, 'photos.add');
       const kind = ['box', 'wall', 'shelf'].includes(b.kind) ? b.kind : 'box';
-      const all = await s.list('photos');
+      const all = await s.list('photos'), old = kind !== 'box' && all.find(x => x.kind === kind && x.ref === b.ref);
+      need(u, old ? 'photos.edit' : 'photos.add');
       const { mime, bytes } = kit.image(b.data);
       const p = { id: kit.id(), kind, mime, w: count(b.w, 'Width') || 0, h: count(b.h, 'Height') || 0, v: 1, at: kit.now(), by: u.name,
         n: 0, boxes: [], caption: text(b.caption, 300, 'Caption'), note: text(b.note, 300, 'Notes') };
@@ -236,8 +235,7 @@ export function createCore({ store, kit }) {
         const good = kind === 'wall' ? settings.walls.some(w => w.code === b.ref) : codesOf(settings).has(b.ref);
         if (!good) no(400, 'Unknown wall or shelf.');
         p.ref = b.ref;
-        const old = all.find(x => x.kind === kind && x.ref === b.ref);
-        if (old) { need(u, 'photos.edit'); await s.del('photos', old.id); await s.delBlob(old.id); }
+        if (old) { await s.del('photos', old.id); await s.delBlob(old.id); }
       }
       await s.putBlob(p.id, mime, bytes); await s.put('photos', p);
       if (kind === 'box') for (const x of await s.list('items'))
@@ -278,19 +276,20 @@ export function createCore({ store, kit }) {
       const old = b.id ? await s.get('lists', b.id) : null;
       if (b.id && !old) no(404, 'That list is no longer here.');
       if (old && old.status !== 'open') no(409, 'This list is already packed, so it can no longer be edited.');
+      if (old && (b.v || 0) !== (old.v || 0)) no(409, `${old.editedBy || 'Someone'} changed this list while you had it open. Their changes are now in the form: check it and save again.`);
       const items = new Map((await s.list('items')).map(x => [x.id, x]));
       const was = new Map((old?.lines || []).map(l => [l.id, l]));
       const lines = (b.lines || []).slice(0, 300).map(l => {
         const x = l.itemId ? items.get(l.itemId) : null;
-        if (l.itemId && !x) no(400, 'One of the items is no longer in the stock list.');
-        const o = was.get(l.id);
-        return { id: o ? l.id : kit.id(), itemId: x?.id ?? null, name: x ? x.item : text(l.name, 160, 'Line', true), need: count(l.need, 'Amount needed'),
+        const o = was.get(l.id), gone = !x && !!l.itemId && o?.itemId === l.itemId;   // deleted for good since it was put on this list
+        if (l.itemId && !x && !gone) no(400, `${text(l.name, 160, 'Line') || 'One of the items'} is no longer in the stock list. Take it off the list first.`);
+        return { id: o ? l.id : kit.id(), itemId: x?.id ?? (gone ? o.itemId : null), name: x ? x.item : gone ? o.name : text(l.name, 160, 'Line', true), need: count(l.need, 'Amount needed'),
           packed: o?.packed || false, by: o?.by ?? null, at: o?.at ?? null };
       });
       const date = String(b.date || ''); if (date && !/^\d{4}-\d\d-\d\d$/.test(date)) no(400, 'That date is not valid.');
       const who = b.assignee ? await s.get('users', b.assignee) : null;
       const x = { ...(old || { id: kit.id(), status: 'open', createdAt: kit.now(), createdBy: u.name }), title: text(b.title, 120, 'Name', true), date,
-        note: text(b.note, 600, 'Notes'), template: old ? old.template : !!b.template, assignee: who?.id ?? null, lines };
+        note: text(b.note, 600, 'Notes'), template: old ? old.template : !!b.template, assignee: who?.id ?? null, lines, v: (old?.v || 0) + 1, editedBy: u.name };
       await s.put('lists', x);
       await log(s, u, old ? 'edited' : 'created', `${x.template ? 'template' : 'packing list'} "${x.title}"`, { listId: x.id });
       return { id: x.id };
@@ -454,16 +453,16 @@ export function createCore({ store, kit }) {
     }
   }
   function recount(old, next, changed, u) {
+    const recounted = next.qty !== null && next.qty !== old.qty;
     // Counting never clears a label flag: the label still needs looking at.
-    if (changed.includes('qty') && !changed.includes('status') && next.qty !== null && next.qty !== old.qty) {
-      if (old.status === 'Check label') next.countedBy = old.countedBy = u.name; else next.status = 'Counted';
-    }
+    if (recounted && !changed.includes('status') && old.status !== 'Check label') next.status = 'Counted';
+    if (next.qty === null && (next.status === 'Counted' || (next.status === 'Verified' && old.status === 'Verified'))) next.status = 'To count';
     if (next.status === 'Verified') {
       if (next.qty === null) no(400, 'Count it first, then verify.');
-      if (old.countedBy === u.name && u.role !== 'admin') no(400, 'A second person needs to verify your count.');
+      if ((recounted || old.countedBy === u.name) && u.role !== 'admin') no(400, 'A second person needs to verify your count.');
       next.verifiedBy = old.verifiedBy = u.name;
     }
-    if (next.status === 'Counted' && (next.qty !== old.qty || old.status !== 'Counted')) next.countedBy = old.countedBy = u.name;
+    if (recounted || (next.status === 'Counted' && old.status !== 'Counted')) next.countedBy = old.countedBy = u.name;
   }
 
   // Everything this login may see, in one go.

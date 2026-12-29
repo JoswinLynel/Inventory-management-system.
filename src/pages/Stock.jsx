@@ -10,7 +10,7 @@ export default function Stock({ arg }) {
   useEffect(() => setF({ ...blank, ...arg }), [arg]);
   const set = k => v => setF({ ...f, [k]: v?.target ? v.target.value : v });
   const rows = useMemo(() => ix.find(f.q).filter(x => (!f.wall || ix.byCode.get(x.loc)?.wall === f.wall) && (!f.cat || (f.cat === '-' ? !x.cat : x.cat === f.cat)) && (!f.status || x.status === f.status) && (!f.box || x.box === f.box) &&
-    (f.only !== 'low' || ix.low(x)) && (f.only !== 'nopic' || !ix.pics(x).length)), [ix, f]);
+    (f.only !== 'low' || ix.low(x)) && (f.only !== 'todo' || x.qty === null) && (f.only !== 'nopic' || !ix.pics(x).length)), [ix, f]);
   const filtered = Object.values(f).some(Boolean);
   return <div className="page"><header className="page-head"><div><h1>Stock</h1><p className="dim">{filtered ? `${rows.length} of ${plural(ix.items.length, 'item')}` : plural(ix.items.length, 'item')}</p></div>
     <div className="row"><div className="tabs icons" role="group" aria-label="Layout"><button type="button" aria-pressed={view === 'list'} aria-label="List" onClick={() => setView('list')}><List size={18} /></button><button type="button" aria-pressed={view === 'grid'} aria-label="Pictures" onClick={() => setView('grid')}><LayoutGrid size={18} /></button></div>
@@ -19,7 +19,7 @@ export default function Stock({ arg }) {
       <select aria-label="Wall" value={f.wall} onChange={set('wall')}><option value="">All walls</option>{state.settings.walls.map(w => <option key={w.code} value={w.code}>Wall {w.code}</option>)}<option value="Locker">Lockers</option></select>
       <select aria-label="Category" value={f.cat} onChange={set('cat')}><option value="">All categories</option>{state.settings.categories.map(c => <option key={c}>{c}</option>)}<option value="-">No category</option></select>
       <select aria-label="Status" value={f.status} onChange={set('status')}><option value="">Any status</option>{STATUSES.map(c => <option key={c}>{c}</option>)}</select>
-      <select aria-label="More" value={f.only} onChange={set('only')}><option value="">Everything</option><option value="low">Running low</option><option value="nopic">No picture</option></select>
+      <select aria-label="More" value={f.only} onChange={set('only')}><option value="">Everything</option><option value="todo">Not counted</option><option value="low">Running low</option><option value="nopic">No picture</option></select>
       {f.box && <span className="pill">Box {f.box}</span>}{filtered && <Btn small kind="ghost" onClick={() => setF(blank)}>Clear</Btn>}</div>
     {!rows.length && <Empty title="Nothing matches">Try a shorter word, or clear the filters.</Empty>}
     {rows.length > 0 && view === 'grid' && <div className="grid">{rows.map(x => <button type="button" className="tile" key={x.id} onClick={() => openItem(x.id)}><Pic p={ix.pics(x)[0]} /><span className="tile-tag"><Tag code={x.loc} /></span><b>{x.item}</b><small>{x.box}</small></button>)}</div>}
@@ -71,12 +71,14 @@ function AddToList({ x, onClose }) {
 }
 export function ItemForm({ start, onClose }) {
   const { act, can, state, ix, openItem } = useApp(), old = !!start.id;
-  const [f, setF] = useState({ item: '', box: '', loc: '', cat: '', note: '', qty: '', min: '', status: 'To count', ...Object.fromEntries(Object.entries(start).map(([k, v]) => [k, v ?? ''])) }), [pic, setPic] = useState(null);
+  const [f, setF] = useState({ item: '', box: '', loc: '', cat: '', note: '', qty: '', min: '', status: 'To count', ...Object.fromEntries(Object.entries(start).map(([k, v]) => [k, v ?? ''])) }), [pic, setPic] = useState(null), [base, setBase] = useState(start), [clash, setClash] = useState(false), live = ix.byId.get(start.id);
+  // Someone else saved first: take in their changes, keep what was typed here, and let the next Save through.
+  useEffect(() => { if (!clash || !live || live.v === base.v) return; setF(q => Object.fromEntries(Object.entries(q).map(([k, v]) => [k, String(v) === String(base[k] ?? '') ? live[k] ?? '' : v]))); setBase(live); setClash(false); }, [clash, live, base]);
   const set = k => e => setF({ ...f, [k]: e?.target ? e.target.value : e }), locked = k => old && !can(k), boxes = useMemo(() => [...new Set(ix.items.map(x => x.box))], [ix]);
   const setBox = e => { const box = e.target.value, known = !old && ix.items.find(x => x.box === box); setF({ ...f, box, ...(known ? { loc: known.loc } : {}) }); };
   const save = async e => {
     e.preventDefault();
-    const { item, box, loc, cat, note, qty, min, status } = f, r = await act('items/save', { ...(old ? { id: start.id, v: start.v } : {}), item, box, loc, cat, note, qty: qty === '' ? null : Number(qty), min: min === '' ? null : Number(min), status }, old ? 'Saved' : 'Item added');
+    const { item, box, loc, cat, note, qty, min, status } = f, r = await act('items/save', { ...(old ? { id: start.id, v: base.v } : {}), item, box, loc, cat, note, qty: qty === '' ? null : Number(qty), min: min === '' ? null : Number(min), status }, old ? 'Saved' : 'Item added', e => setClash(old && e.status === 409));
     if (!r) return; if (pic) await act('photos/add', { ...pic, boxes: [box.trim()], itemId: r.id }); onClose(); if (!old) openItem(r.id);
   };
   return <Modal title={old ? `Edit ${start.item}` : 'Add an item'} onClose={onClose}><form className="form" onSubmit={save}>

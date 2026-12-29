@@ -40,7 +40,7 @@ export default function Home() {
     <section className="card room"><div className="card-head"><h2>The stockroom</h2><p className="dim">Tap a shelf to see what's on it. <span className="amber">Amber crates</span> need a label check.</p></div>
       <div className="racks">{state.settings.walls.map(w => <Rack key={w.code} wall={w} onPick={pick} />)}<Lockers onPick={pick} /></div></section>
     <section className="stats">{stat(items.length, `items in ${boxes} boxes`, () => go('stock'))}
-      <button type="button" className="stat wide" onClick={() => (can('items.count') ? go('count') : go('stock', { status: 'To count' }))}><b>{Math.round(100 * counted / (items.length || 1))}%</b><span>counted, {plural(items.length - counted, 'item')} to go</span><Bar value={counted / (items.length || 1)} label={`${counted} of ${items.length} counted`} /></button>
+      <button type="button" className="stat wide" onClick={() => (can('items.count') ? go('count') : go('stock', { only: 'todo' }))}><b>{Math.round(100 * counted / (items.length || 1))}%</b><span>counted, {plural(items.length - counted, 'item')} to go</span><Bar value={counted / (items.length || 1)} label={`${counted} of ${items.length} counted`} /></button>
       {stat(look.length, 'need a label check', () => go('stock', { status: 'Check label' }), look.length && 'warn')}{stat(low.length, 'running low', () => go('stock', { only: 'low' }), low.length && 'warn')}{stat(problems.length, 'open problems', () => go('problems'), problems.length && 'warn')}</section>
     <div className="cols">
       <section className="card"><div className="card-head"><h2>Next to pack</h2><Btn small kind="ghost" onClick={() => go('packing')}>All lists <ArrowRight size={15} /></Btn></div>

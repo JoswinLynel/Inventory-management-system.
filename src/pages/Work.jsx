@@ -15,7 +15,7 @@ export function Count() {
     <label className="tick"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Show counted items too</label>
     {places.map(code => <section className="stop" key={code}><h2><Tag code={code} />{ix.byCode.get(code)?.say}</h2>{show.filter(x => x.loc === code).map(x => <div className={cx('pack count', x.qty !== null && 'done')} key={x.id}>
       <button type="button" className="peek" aria-label={`Show ${x.item}`} onClick={() => openItem(x.id)}><Pic p={ix.pics(x)[0]} /></button><span><b>{x.item}</b><small>{x.box}</small></span>
-      <CountInput value={x.qty} label={`How many ${x.item}`} onSave={qty => { setStay(new Set(stay).add(x.id)); act('items/count', { id: x.id, qty }); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const f = [...document.querySelectorAll('.count .num')]; (f[f.indexOf(e.currentTarget) + 1] || e.currentTarget).focus(); if (document.activeElement === e.currentTarget) e.currentTarget.blur(); } }} />{x.qty !== null && <Check size={20} className="ok" />}</div>)}</section>)}
+      <CountInput value={x.qty} label={`How many ${x.item}`} onSave={qty => { setStay(new Set(stay).add(x.id)); return act('items/count', { id: x.id, qty }); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const f = [...document.querySelectorAll('.count .num')]; (f[f.indexOf(e.currentTarget) + 1] || e.currentTarget).focus(); if (document.activeElement === e.currentTarget) e.currentTarget.blur(); } }} />{x.qty !== null && <Check size={20} className="ok" />}</div>)}</section>)}
     {!show.length && <Empty title="This wall is fully counted">Pick another wall above.</Empty>}</div>;
 }
 

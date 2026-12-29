@@ -11,7 +11,7 @@ export default function Login({ setup, needsCode, onIn, preview }) {
   const go = async e => { e?.preventDefault?.(); setBusy(true); setError(''); const r = await call(setup ? 'setup' : 'login', { ...f, side }); setBusy(false); if (r.state) onIn(r); else setError(r.error || 'That did not work. Please try again.'); };
   return <div className="login"><Wall /><form onSubmit={go}>
     <h1>{setup ? 'Set up your stockroom' : greeting()}</h1>
-    <p className="dim">{setup ? 'Make the first admin login. The catalogue is already loaded.' : 'Log in to find, pack and look after the stock.'}</p>
+    <p className="dim">{setup ? 'Make the first admin login.' : 'Log in to find, pack and look after the stock.'}</p>
     {!setup && <div className="sides" role="group" aria-label="Who is logging in"><button type="button" aria-pressed={side === 'team'} onClick={() => { setSide('team'); setError(''); }}><Users size={20} /><b>Team</b><small>Find and pack</small></button>
       <button type="button" aria-pressed={side === 'admin'} onClick={() => { setSide('admin'); setError(''); }}><ShieldCheck size={20} /><b>Admin</b><small>Manage everything</small></button></div>}
     {setup && needsCode && <Field label="Setup code" hint="The SETUP_CODE you chose when putting the app online"><input value={f.code} onChange={set('code')} required autoComplete="off" /></Field>}
